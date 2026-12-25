@@ -1,3 +1,5 @@
 *.task binary
 *.wasm binary
 *.mp4 binary
+*.bin binary
+*.woff2 binary

@@ -4,18 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; connect-src 'self' https://cdn.jsdelivr.net blob: data:; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>자세</title>
-<meta name="description" content="스쿼트 영상을 휴대폰 안에서 분석해요.">
+<title>근력앱</title>
+<meta name="description" content="지도에서 기구를 눌러 방법과 촬영 자리를 보고, 세트를 적고, 영상 분석을 보는 개인용 근력운동 앱이에요.">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#2A2259">
+<meta name="theme-color" content="#7b1e2c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="자세">
+<meta name="apple-mobile-web-app-title" content="근력앱">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" sizes="32x32" href="icons/j-32.png">
-<link rel="apple-touch-icon" href="icons/j-180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/g-32.png">
+<link rel="apple-touch-icon" href="icons/g-180.png">
 <link rel="apple-touch-startup-image" media="screen and (device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/440x956@3.jpg">
 <link rel="apple-touch-startup-image" media="screen and (device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/430x932@3.jpg">
 <link rel="apple-touch-startup-image" media="screen and (device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="splash/428x926@3.jpg">
@@ -35,16 +35,21 @@
 <link rel="apple-touch-startup-image" media="screen and (device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/810x1080@2.jpg">
 <link rel="apple-touch-startup-image" media="screen and (device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/768x1024@2.jpg">
 <link rel="apple-touch-startup-image" media="screen and (device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="splash/744x1133@2.jpg">
-<style>html{background:#2A2259;color:#fff}</style>
+<link rel="preload" href="fonts/title.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <div id="sbar" aria-hidden="true"></div>
-<main id="app"></main>
-<input id="pick" type="file" accept="video/*" aria-hidden="true" tabindex="-1">
+<div id="app">
+<p id="net" role="status" hidden></p>
+<main id="view" tabindex="-1"></main>
+</div>
+<button id="mini" type="button" data-a="open" hidden></button>
+<nav id="tabs" aria-label="화면" hidden></nav>
+<div id="sheet" hidden></div>
+<div id="toast" role="status" hidden></div>
 <input id="load" type="file" accept=".json,application/json" aria-hidden="true" tabindex="-1">
-<div id="toast" role="status" aria-live="polite"></div>
 <noscript>이 앱은 스크립트를 켜야 쓸 수 있어요.</noscript>
-<script type="module" src="src/app.js"></script>
+<script type="module" src="app/main.js"></script>
 </body>
 </html>

@@ -1,18 +1,17 @@
 {
-  "name": "자세",
-  "short_name": "자세",
-  "description": "스쿼트 영상을 휴대폰 안에서 분석해요.",
-  "id": "./",
-  "start_url": "./",
-  "scope": "./",
-  "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#2A2259",
-  "theme_color": "#2A2259",
-  "lang": "ko",
-  "icons": [
-    { "src": "icons/j-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/j-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/j-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-  ]
+ "name": "근력앱",
+ "short_name": "근력앱",
+ "lang": "ko",
+ "start_url": "./",
+ "scope": "./",
+ "id": "./",
+ "display": "standalone",
+ "orientation": "portrait",
+ "background_color": "#7b1e2c",
+ "theme_color": "#7b1e2c",
+ "icons": [
+  { "src": "icons/g-192.png", "sizes": "192x192", "type": "image/png" },
+  { "src": "icons/g-512.png", "sizes": "512x512", "type": "image/png" },
+  { "src": "icons/g-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+ ]
 }
