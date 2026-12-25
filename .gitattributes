@@ -1,0 +1,3 @@
+*.task binary
+*.wasm binary
+*.mp4 binary
