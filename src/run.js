@@ -1,7 +1,7 @@
 /* 영상 하나를 처음부터 끝까지 본다: 관절 찾기 → 원판 따라가기 → 카메라 흔들림 → 재기 */
 import { fin, clamp } from './num.js';
 import { Tracker, refine } from './plate.js';
-import { Shake, steady, repeats, regrid, invert, SAME } from './motion.js';
+import { Shake, steady, untwist, repeats, regrid, invert, SAME } from './motion.js';
 import { verticals } from './lines.js';
 import { measure, dropRepeats } from './analyze.js';
 import { points } from './fit.js';
@@ -38,7 +38,7 @@ export async function run(clip, cv, pose, o, tell = () => {}, stop = {}) {
       }
       for (const p of plates) if (i === p.i) p.T.start(i, grab); else if (i > p.i) p.T.step(i, grab, i === N - 1);
       tiny.c.imageSmoothingQuality = 'medium'; tiny.c.drawImage(clip.canvas, 0, 0, 48, 64); { const g = tiny.c.getImageData(0, 0, 48, 64).data, u = new Uint8Array(3072); for (let k = 0; k < 3072; k++) u[k] = (g[k * 4] * 77 + g[k * 4 + 1] * 150 + g[k * 4 + 2] * 29) >> 8; F.push(u); }
-      if (i % gap === 0) { small.c.imageSmoothingQuality = 'medium'; small.c.drawImage(clip.canvas, 0, 0, hw, hh); const g = small.c.getImageData(0, 0, hw, hh).data; shake.step(f.t, q => cv.gray(g, q), hole); }
+      if (i % gap === 0) { small.c.imageSmoothingQuality = 'medium'; small.c.drawImage(clip.canvas, 0, 0, hw, hh); const g = small.c.getImageData(0, 0, hw, hh).data; shake.step(f.t, q => cv.gray(g, q), [hole, ...plates.map(p => { const [x, y] = i >= p.i ? p.T.c : p.e, u = p.e[2] * 1.12 + 10, w = p.e[3] * 1.12 + 10; return [(x - u) / 2, (y - w) / 2, (x + u) / 2, (y + w) / 2]; })].filter(Boolean)); }
       if (bg.has(i)) { const u = new Uint8Array(W * H); cv.temp(() => { const q = cv.alloc(W * H); grab(0, 0, W, H, q); u.set(cv.u8(q, W * H)); }); B.push(u); }
       if (performance.now() - slow > 60) { tell((i + 1) / all, i, last); await new Promise(r => setTimeout(r)); slow = performance.now(); }      // 화면이 멈추지 않게 틈을 준다
     }
@@ -59,7 +59,8 @@ export async function run(clip, cv, pose, o, tell = () => {}, stop = {}) {
     /* 한 장씩 건너뛴 관절은 앞뒤를 이어 채우고, 모두 고른 간격으로 옮긴다 */
     const t = list.map(x => x.t - t0), jt = [], jp = []; for (let i = 0; i < N; i++) if (seen[i]) jt.push(i);
     const pick = (x, n) => { const y = new Float64Array(jt.length * n); jt.forEach((i, k) => y.set(x.subarray(i * n, i * n + n), k * n)); return y; }, tj = jt.map(i => t[i]);
-    let p = regrid(tj, pick(P, 66), 66, fps, T), v = regrid(tj, pick(V, 33), 33, fps, T); for (let i = 0; i < v.length; i++) if (!fin(v[i])) v[i] = 0;
+    const p0 = pick(P, 66), v0 = pick(V, 33); untwist(p0, v0);
+    let p = regrid(tj, p0, 66, fps, T), v = regrid(tj, v0, 33, fps, T); for (let i = 0; i < v.length; i++) if (!fin(v[i])) v[i] = 0;
     const st = steady(p, fps); p = st.p;
     const grid = Array.from({ length: T }, (_, i) => i / fps), sh = shake.finish(grid.map(x => x + t0), W / hw), M = sh.M;
     const fix = (x, n) => { if (!M) return x; const y = Float64Array.from(x); for (let i = 0; i < T; i++) for (let j = 0; j < n; j += 2) if (fin(x[i * n + j])) [y[i * n + j], y[i * n + j + 1]] = move(M[i], x[i * n + j], x[i * n + j + 1]); return y; };

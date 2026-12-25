@@ -22,6 +22,26 @@ export function steady(p, fps) {
   return { p: q, lost: n / T };
 }
 
+/* 모델은 가끔 왼쪽과 오른쪽을 바꿔 짚는다. 앞 장면에서 덜 움직인 쪽으로 이어지게 되돌린다. 다리 · 골반 · 어깨와 팔을 따로 본다.
+   p[T*66], v[T*33]를 그 자리에서 고치고, 바꾼 장면 수를 돌려준다 */
+export function untwist(p, v) {
+  const T = v.length / 33, all = [];
+  for (const G of [[25, 27, 29, 31], [23], [11, 13, 15]]) {
+    const at = []; for (let t = 0; t < T; t++) if (fin(p[t * 66 + G[0] * 2])) at.push(t);
+    const from = [], n = at.length; let a = 0, b = 0;
+    for (let k = 1; k < n; k++) {
+      const x = at[k - 1] * 66, y = at[k] * 66; let same = 0, turn = 0;
+      for (const j of G) { const d = (u, w) => hypot(p[y + w * 2] - p[x + u * 2], p[y + w * 2 + 1] - p[x + u * 2 + 1]); same += d(j, j) + d(j + 1, j + 1); turn += d(j, j + 1) + d(j + 1, j); }
+      const p0 = a + same <= b + turn, p1 = b + same <= a + turn, A = min(a + same, b + turn), B = min(b + same, a + turn); from.push([p0 ? 0 : 1, p1 ? 1 : 0]); a = A; b = B;
+    }
+    if (n < 2) continue;
+    const st = new Uint8Array(n); st[n - 1] = a <= b ? 0 : 1; for (let k = n - 2; k >= 0; k--) st[k] = from[k][st[k + 1]];
+    let m = 0; for (const x of st) m += x; const flip = m > n / 2 ? 1 : 0;                       // 어느 쪽이 맞는지는 더 많은 장면을 따른다
+    st.forEach((x, k) => { if (x === flip) return; all.push(at[k]); for (const i of G.concat(G[0] === 11 ? [17, 19, 21] : [])) { const t = at[k], o = t * 66 + i * 2, w = t * 33 + i; for (const [q, z] of [[o, o + 2], [o + 1, o + 3]]) [p[q], p[z]] = [p[z], p[q]]; [v[w], v[w + 1]] = [v[w + 1], v[w]]; } });
+  }
+  return new Set(all).size;
+}
+
 const chain = (B, A) => [B[0] * A[0] + B[1] * A[3], B[0] * A[1] + B[1] * A[4], B[0] * A[2] + B[1] * A[5] + B[2], B[3] * A[0] + B[4] * A[3], B[3] * A[1] + B[4] * A[4], B[3] * A[2] + B[4] * A[5] + B[5]];
 export const invert = M => { const d = M[0] * M[4] - M[1] * M[3], a = M[4] / d, b = -M[1] / d, c = -M[3] / d, e = M[0] / d; return [a, b, -a * M[2] - b * M[5], c, e, -c * M[2] - e * M[5]]; };
 export const SAME = [1, 0, 0, 0, 1, 0];
@@ -29,32 +49,32 @@ export const SAME = [1, 0, 0, 0, 1, 0];
 /* 배경의 고정된 점으로 카메라가 움직인 만큼을 잰다. 작게 줄인 흑백 장면을 1초에 15번쯤 차례로 넣는다 */
 export class Shake {
   constructor(cv, w, h) { this.cv = cv; this.w = w; this.h = h; const n = cv.deep(w, h, 3); this.a = cv.alloc(n); this.b = cv.alloc(n); this.at = []; this.few = false; }
-  seed(hole) { const h = hole || [0, 0, 0, 0]; return this.cv.corners(this.a, this.w, this.h, { hole: h.map(round), q: .01, gap: 7, most: 260, box: [4, 4, this.w - 4, this.h - 4] }); }
-  /* t = 시각, put(자리)가 흑백 장면을 적어 준다. hole = 사람과 바벨이 있는 네모 */
-  step(t, put, hole) {
+  seed(holes) { const q = this.cv.corners(this.a, this.w, this.h, { q: .004, gap: 7, most: 700, box: [4, 4, this.w - 4, this.h - 4] }), o = []; for (let i = 0; i < q.length && o.length < 520; i += 2) if (!this.inn(holes, q[i], q[i + 1])) o.push(q[i], q[i + 1]); return Float32Array.from(o); }
+  inn(holes, x, y) { for (const h of holes) if (x > h[0] && x < h[2] && y > h[1] && y < h[3]) return true; return false; }
+  /* t = 시각, put(자리)가 흑백 장면을 적어 준다. holes = 사람과 원판이 있는 네모들 */
+  step(t, put, holes = []) {
     const { cv, w, h } = this;
     put(this.b); cv.x.pyr(this.b, w, h, 3, this.b);
     if (this.at.length) {
-      const inn = (x, y) => hole && x > hole[0] && x < hole[2] && y > hole[1] && y < hole[3];
       let M = null;
-      if (this.pts && this.pts.length >= 30) {
+      if (this.pts && this.pts.length >= 24) {
         const m = cv.follow(this.a, this.b, w, h, 3, this.pts), now = [], old = [];
-        for (const [x, y, u, v] of m) { const i = this.key.get(x + ',' + y); if (!inn(u, v)) { now.push([u, v]); old.push(i); } }
-        if (now.length >= 15) { const q = robust(now.map(([u, v], k) => [u, v, old[k][0], old[k][1]]), 1.2); if (q && q.in.length / now.length > .4) { M = chain(this.base, q.M); this.pts = Float32Array.from(q.in.flatMap(k => now[k])); this.key = new Map(q.in.map(k => [Float32Array.from(now[k]).join(','), old[k]])); } }
+        for (const [x, y, u, v] of m) { const i = this.key.get(x + ',' + y); if (!this.inn(holes, u, v)) { now.push([u, v]); old.push(i); } }
+        if (now.length >= 12) { const q = robust(now.map(([u, v], k) => [u, v, old[k][0], old[k][1]]), 1.2); if (q && q.in.length >= 10 && q.in.length / now.length > .5 && abs(hypot(q.M[0], q.M[3]) - 1) < .12) { M = chain(this.base, q.M); this.pts = Float32Array.from(q.in.flatMap(k => now[k])); this.key = new Map(q.in.map(k => [Float32Array.from(now[k]).join(','), old[k]])); } }
       }
       if (M) this.now = M; else { this.miss = (this.miss || 0) + 1; this.pts = null; }
       this.at.push([t, this.now]);
     } else { this.now = SAME; this.at.push([t, SAME]); }
     [this.a, this.b] = [this.b, this.a];
-    if (!this.pts || this.pts.length < max(30, this.first * .45)) {                             // 처음 점이 많이 가려지면 지금 장면에서 새로 잡는다
-      this.pts = this.seed(hole); this.first = this.pts.length; this.base = this.now; this.key = new Map(); for (let i = 0; i < this.pts.length; i += 2) this.key.set(this.pts[i] + ',' + this.pts[i + 1], [this.pts[i], this.pts[i + 1]]);
-      if (this.pts.length < 50) this.few = true;
+    if (!this.pts || this.pts.length < max(24, this.first * .45)) {                             // 처음 점이 많이 가려지면 지금 장면에서 새로 잡는다
+      this.pts = this.seed(holes); this.first = this.pts.length; this.base = this.now; this.key = new Map(); for (let i = 0; i < this.pts.length; i += 2) this.key.set(this.pts[i] + ',' + this.pts[i + 1], [this.pts[i], this.pts[i + 1]]);
+      if (this.pts.length < 24) this.poor = (this.poor || 0) + 1;
     }
   }
   /* 시각 목록 times마다 기준 장면(가운데)으로 되돌리는 변환과, 가장 크게 움직인 거리(px). k = 원래 크기 ÷ 줄인 크기 */
   finish(times, k) {
     const A = this.at, still = { M: null, top: null };
-    if (A.length < 3 || this.few || (this.miss || 0) > A.length * .3) return still;
+    if (A.length < 3 || (this.miss || 0) + (this.poor || 0) > A.length * .3) return still;
     const mid = times[times.length >> 1], ref = invert(A.reduce((a, b) => abs(b[0] - mid) < abs(a[0] - mid) ? b : a)[1]), B = A.map(([t, M]) => { const q = chain(ref, M); return [t, [q[0], q[1], q[2] * k, q[3], q[4], q[5] * k]]; });
     let i = 0;
     const M = times.map(t => { while (i < B.length - 2 && B[i + 1][0] <= t) i++; const [a, P] = B[i], [b, Q] = B[min(B.length - 1, i + 1)], u = b > a ? clamp((t - a) / (b - a), 0, 1) : 0; return P.map((v, j) => v + (Q[j] - v) * u); });
