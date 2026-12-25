@@ -77,10 +77,13 @@ export function find(gray, w, h, near, size, flat = 1) {
     for (const [u, v] of C) { const px = round(x + u * r * flat), py = round(y + v * r); if (px < 1 || py < 1 || px >= W - 1 || py >= H - 1) continue; const i = py * W + px, nx = u, ny = v * flat, l = hypot(nx, ny); s += abs(dx[i] * nx + dy[i] * ny) / l; n++; }
     return n > N * .62 ? s / n * (n / N) ** .5 : 0;
   };
-  for (let r = size * .30 / k; r <= size * .66 / k; r += 1.5) for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
-    const d = hypot(x * k + x0 - near[0], y * k + y0 - near[1]) / size; if (d > .75) continue;
-    const s = score(x, y, r) - d * .08; if (top.length < 12 || s > top[top.length - 1][0]) { const o = top.find(t => hypot(t[1] - x, t[2] - y) < 6 && abs(t[3] - r) < 6); if (o) { if (s > o[0]) { o[0] = s; o[1] = x; o[2] = y; o[3] = r; } } else top.push([s, x, y, r]); top.sort((a, b) => b[0] - a[0]); top.length = min(12, top.length); }
-  }
+  const far = (x, y) => hypot(x * k + x0 - near[0], y * k + y0 - near[1]) / size, put = (s, x, y, r) => {
+    const o = top.find(t => hypot(t[1] - x, t[2] - y) < 7 && abs(t[3] - r) < 7); if (o) { if (s > o[0]) o.splice(0, 4, s, x, y, r); } else top.push([s, x, y, r]);
+    top.sort((a, b) => b[0] - a[0]); if (top.length > 10) top.length = 10;
+  };
+  for (let r = size * .30 / k; r <= size * .66 / k; r += 2.5) for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) { const d = far(x, y); if (d > .75) continue; const s = score(x, y, r) - d * .08; if (top.length < 10 || s > top[top.length - 1][0]) put(s, x, y, r); }
+  for (const t of top) for (let q = 2; q >= .5; q /= 2) for (let go = true; go;) { go = false; for (const [i, j, l] of [[q, 0, 0], [-q, 0, 0], [0, q, 0], [0, -q, 0], [0, 0, q], [0, 0, -q]]) { const s = score(t[1] + i, t[2] + j, t[3] + l) - far(t[1] + i, t[2] + j) * .08; if (s > t[0]) { t.splice(0, 4, s, t[1] + i, t[2] + j, t[3] + l); go = true; } } }      // 성기게 훑고, 좋은 자리만 조금씩 옮겨 본다
+  top.sort((a, b) => b[0] - a[0]);
   if (!top.length) return null;
   const [s, x, y, r] = top[0];
   return { e: [x * k + x0, y * k + y0, r * k * flat, r * k], score: s, all: top.map(t => [t[0], t[1] * k + x0, t[2] * k + y0, t[3] * k]) };
@@ -90,7 +93,7 @@ export function find(gray, w, h, near, size, flat = 1) {
 export class Tracker {
   /* e = 원판의 타원, wh = 화면 크기, fps = 1초에 보는 장면 수 */
   constructor(cv, wh, e, fps) {
-    Object.assign(this, { cv, W: wh[0], H: wh[1], e, fps }); this.k = fps / 60;
+    Object.assign(this, { cv, W: wh[0], H: wh[1], e, fps }); this.k = fps / 60; this.f = e[3] / e[2];      // f: 비스듬히 보여 납작해진 정도. 원판이 도는 것은 이만큼 펴 놓고 봐야 맞는다
     this.pad = floor(max(e[2], e[3]) * 1.35) + 24; this.S = 2 * this.pad; this.B = this.S + 2 * SIDE; const n = cv.deep(this.S, this.S, LV);
     this.big = [cv.alloc(this.B * this.B), cv.alloc(this.B * this.B)]; this.a = cv.alloc(n); this.b = cv.alloc(n); this.wp = cv.alloc(n); this.n = n; this.known = []; this.keyBuf = [];
   }
@@ -103,6 +106,8 @@ export class Tracker {
   /* 지금 장면에서 원판 주변을 넉넉히 읽는다 */
   read(grab) { const [x, y] = this.org(); this.at = [x - SIDE, y - SIDE]; grab(this.at[0], this.at[1], this.B, this.B, this.big[1]); }
   swap() { this.big.reverse(); this.was = this.at; }
+  /* 움직임 M만큼 크기와 기울기를 고친다 */
+  turn(M) { const c = (M[0] + M[4]) / 2, d = (M[3] / this.f - M[1] * this.f) / 2, [p, q] = this.r, a = p * c - q * d, b = q * c + p * d, l = this.s = clamp(this.s * hypot(c, d), .6, 1.6); this.r = [a * l / hypot(a, b), b * l / hypot(a, b)]; }
   cut(big, at, o, to) { this.cv.x.cut(big, this.B, this.B, o[0] - at[0], o[1] - at[1], to, this.S, this.S); this.cv.x.pyr(to, this.S, this.S, LV, to); }
   box(o) { return [max(0, -o[0] + 4), max(0, -o[1] + 4), min(this.S, this.W - o[0] - 4), min(this.S, this.H - o[1] - 4)]; }      // 화면 가장자리의 가짜 테두리는 쓰지 않는다
   corners(p, o, k, most) { return this.cv.corners(p, this.S, this.S, { cx: this.c[0] - o[0], cy: this.c[1] - o[1], rx: max(3, this.e[2] * this.s * k), ry: max(3, this.e[3] * this.s * k), box: this.box(o), most }); }
@@ -114,8 +119,8 @@ export class Tracker {
   }
   /* 기억한 모습 K를 지금 크기 · 기울기로 돌려 놓고, c에 있다고 짐작한 원판과 맞춰 본다. 실제 가운데와 맞는 점의 수 */
   align(K, c, big, at, s = this.s, r = this.r) {
-    const { cv, S } = this, o = this.org(c), u = [c[0] - o[0], c[1] - o[1]], a = (r[0] * K.r[0] + r[1] * K.r[1]) / (K.s * K.s) , b = (r[1] * K.r[0] - r[0] * K.r[1]) / (K.s * K.s), z = a * a + b * b, ia = a / z, ib = -b / z;      // 지금 = (a, b)만큼 돌리고 키운 기억
-    cv.x.warp(K.p, S, S, this.wp, S, S, ia, -ib, K.c[0] - ia * u[0] + ib * u[1], ib, ia, K.c[1] - ib * u[0] - ia * u[1]); cv.x.pyr(this.wp, S, S, LV, this.wp);
+    const { cv, S, f } = this, o = this.org(c), u = [c[0] - o[0], c[1] - o[1]], a = (r[0] * K.r[0] + r[1] * K.r[1]) / (K.s * K.s), b = (r[1] * K.r[0] - r[0] * K.r[1]) / (K.s * K.s), z = a * a + b * b, ia = a / z, ib = -b / z;      // 지금 = (a, b)만큼 돌리고 키운 기억
+    cv.x.warp(K.p, S, S, this.wp, S, S, ia, -ib / f, K.c[0] - ia * u[0] + ib / f * u[1], ib * f, ia, K.c[1] - ib * f * u[0] - ia * u[1]); cv.x.pyr(this.wp, S, S, LV, this.wp);
     this.cut(big, at, o, this.b);
     const pts = cv.corners(this.wp, S, S, { cx: u[0], cy: u[1], rx: this.e[2] * s * 1.04, ry: this.e[3] * s * 1.04, box: this.box(o), most: 140 });
     if (pts.length < 20) return null;
@@ -144,7 +149,7 @@ export class Tracker {
     let best = null;
     for (const K of this.known) { const a = this.align(K, this.c, this.big[1], this.at); if (a && a.n >= 14 && a.rate >= .35 && hypot(a.c[0] - this.c[0], a.c[1] - this.c[1]) < .4 * e[3] && (!best || a.n > best.n)) best = a; }
     if (!best) { this.c = c0; return null; }
-    return best.c;
+    this.turn(best.M); return best.c;
   }
   put() { for (const [j, x, y] of this.chain) this.out.set(j, [x, y]); }
   /* 다음 장면 i. last = 마지막 장면인지 */
@@ -165,26 +170,31 @@ export class Tracker {
     let M = null;
     if (this.pts.length >= 16) {
       const m = cv.follow(this.a, this.b, S, S, LV, this.pts.map((v, j) => v - o[j & 1]));
-      if (m.length >= 8) { const q = robust(m, 1.2); if (q && q.in.length >= 8) { M = q.M; this.pts = Float32Array.from(q.in.flatMap(j => [m[j][2] + o[0], m[j][3] + o[1]])); } }
+      if (m.length >= 8) { const f = this.f, q = robust(m.map(([x, y, u, v]) => [x * f, y, u * f, v]), 1.2); if (q && q.in.length >= 8) { M = [q.M[0], q.M[1] / f, q.M[2] / f, q.M[3] * f, q.M[4], q.M[5]]; this.pts = Float32Array.from(q.in.flatMap(j => [m[j][2] + o[0], m[j][3] + o[1]])); } }
     }
     const to = M && (([x, y]) => [x + o[0], y + o[1]])(move(M, this.c[0] - o[0], this.c[1] - o[1]));
     if (!M || hypot(to[0] - this.c[0], to[1] - this.c[1]) > .3 * e[3] / min(1, this.k * 1.2) || to[0] < -.6 * e[2] || to[0] > this.W + .6 * e[2] || to[1] < -.6 * e[3] || to[1] > this.H + .6 * e[3]) {
       this.chain = this.chain.filter(([j]) => (j - this.since) * dir <= 0 || (this.since === this.i0 && !this.good) || abs(j - i) > 12 * this.k); this.put();      // 가려지기 직전은 밀렸을 수 있어 버린다
       this.gone = i; this.pts = null; return;
     }
-    this.c = to; this.s = clamp(this.s * hypot(M[0], M[3]), .6, 1.6); const [p, q] = this.r; this.r = [p * M[0] - q * M[3], q * M[0] + p * M[3]]; { const l = this.s / hypot(...this.r); this.r = [this.r[0] * l, this.r[1] * l]; }
+    this.c = to; this.turn(M);
     this.chain.push([i, ...to]);
     if (abs(i - this.since) >= every || last) {
       this.tried++;
-      let fix = null, weak = false;
+      let fix = null;
       const near = [...this.known].sort((a, b) => hypot(a.y[0] - to[0], a.y[1] - to[1]) - hypot(b.y[0] - to[0], b.y[1] - to[1])).slice(0, 3);      // 비슷한 높이에서 본 모습부터
-      for (const K of near) { const a = this.align(K, this.c, this.big[1], this.at); if (!a) continue; const f = [a.c[0] - this.c[0], a.c[1] - this.c[1]]; if (hypot(...f) < .15 * e[3]) { fix = f; break; } }
+      for (const K of near) {
+        const a = this.align(K, this.c, this.big[1], this.at); if (!a) continue;
+        const f = [a.c[0] - this.c[0], a.c[1] - this.c[1]], d = hypot(...f) / e[3], sure = a.n * a.rate;
+        if (d < (a.rate > .6 ? .15 : .06) && (!fix || sure > fix.sure)) fix = { f, sure, M: a.M };      // 조금만 맞았는데 많이 옮기라고 하면 믿지 않는다
+        if (fix && fix.sure > 25) break;
+      }
       if (!fix) {                                                    // 모습이 다르다: 원판이 아니라 앞을 지나가는 사람을 따라가고 있을 수 있다
         if (++this.bad >= 2 && this.good) { this.chain = this.chain.filter(([j]) => (j - this.since) * dir <= 0); this.put(); if (this.chain.length) this.c = this.chain[this.chain.length - 1].slice(1); this.gone = i; this.pts = null; this.bad = 0; return; }
       } else {
         const L = max(1, abs(i - this.since)); this.bad = 0;
-        this.chain = this.chain.map(([j, x, y]) => (j - this.since) * dir > 0 ? [j, x + fix[0] * abs(j - this.since) / L, y + fix[1] * abs(j - this.since) / L] : [j, x, y]);
-        this.c = [this.c[0] + fix[0], this.c[1] + fix[1]]; this.since = i; this.pts = null; this.good++;
+        this.chain = this.chain.map(([j, x, y]) => (j - this.since) * dir > 0 ? [j, x + fix.f[0] * abs(j - this.since) / L, y + fix.f[1] * abs(j - this.since) / L] : [j, x, y]);
+        this.c = [this.c[0] + fix.f[0], this.c[1] + fix.f[1]]; this.turn(fix.M); this.since = i; this.pts = null; this.good++;
         if (min(...this.known.map(K => hypot(K.y[0] - this.c[0], K.y[1] - this.c[1]))) > .25 * e[3] && this.known.length < 12) this.keep();
       }
     }

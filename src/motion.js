@@ -60,7 +60,9 @@ export class Shake {
       if (this.pts && this.pts.length >= 24) {
         const m = cv.follow(this.a, this.b, w, h, 3, this.pts), now = [], old = [];
         for (const [x, y, u, v] of m) { const i = this.key.get(x + ',' + y); if (!this.inn(holes, u, v)) { now.push([u, v]); old.push(i); } }
-        if (now.length >= 12) { const q = robust(now.map(([u, v], k) => [u, v, old[k][0], old[k][1]]), 1.2); if (q && q.in.length >= 10 && q.in.length / now.length > .5 && abs(hypot(q.M[0], q.M[3]) - 1) < .12) { M = chain(this.base, q.M); this.pts = Float32Array.from(q.in.flatMap(k => now[k])); this.key = new Map(q.in.map(k => [Float32Array.from(now[k]).join(','), old[k]])); } }
+        const calm = now.map((p, k) => k).filter(k => hypot(now[k][0] - old[k][0], now[k][1] - old[k][1]) < .35);
+        if (calm.length >= 10 && calm.length > now.length * .35) { M = this.base; this.pts = Float32Array.from(calm.flatMap(k => now[k])); this.key = new Map(calm.map(k => [Float32Array.from(now[k]).join(','), old[k]])); }      // 제자리에 그대로 있는 점이 많으면 카메라는 움직이지 않은 것이다
+        else if (now.length >= 12) { const q = robust(now.map(([u, v], k) => [u, v, old[k][0], old[k][1]]), 1.2); if (q && q.in.length >= 10 && q.in.length / now.length > .5 && abs(hypot(q.M[0], q.M[3]) - 1) < .12) { M = chain(this.base, q.M); this.pts = Float32Array.from(q.in.flatMap(k => now[k])); this.key = new Map(q.in.map(k => [Float32Array.from(now[k]).join(','), old[k]])); } }
       }
       if (M) this.now = M; else { this.miss = (this.miss || 0) + 1; this.pts = null; }
       this.at.push([t, this.now]);

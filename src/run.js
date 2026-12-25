@@ -34,11 +34,12 @@ export async function run(clip, cv, pose, o, tell = () => {}, stop = {}) {
       if (i % every === 0 || i === N - 1) {
         const q = pose(clip.canvas, round((f.t - t0) * 1000) + 1);
         seen[i] = 1;
-        if (q) { last = q; for (let j = 0; j < 33; j++) { P[(i * 33 + j) * 2] = q[j][0] * W; P[(i * 33 + j) * 2 + 1] = q[j][1] * H; V[i * 33 + j] = q[j][2]; } let a = 1, b = 1, c = 0, d = 0; for (const [x, y] of q) { a = min(a, x); b = min(b, y); c = max(c, x); d = max(d, y); } const z = (d - b) * .12; hole = [(a - z) * hw, (b - z) * hh, (c + z) * hw, (d + z) * hh]; } else last = null;
+        if (q) { last = q; for (let j = 0; j < 33; j++) { P[(i * 33 + j) * 2] = q[j][0] * W; P[(i * 33 + j) * 2 + 1] = q[j][1] * H; V[i * 33 + j] = q[j][2]; } let a = 1, b = 1, c = 0, d = 0; for (const [x, y] of q) { a = min(a, x); b = min(b, y); c = max(c, x); d = max(d, y); } const z = (d - b) * .12, k = 1.15, r = (d - b) * .2 * hh, L = q[15], N2 = q[16], bx = [L[0] + (L[0] - N2[0]) * k, N2[0] + (N2[0] - L[0]) * k].map(v => v * hw), by = [L[1] + (L[1] - N2[1]) * k, N2[1] + (N2[1] - L[1]) * k].map(v => v * hh);
+          hole = [[(a - z) * hw, (b - z) * hh, (c + z) * hw, (d + z) * hh], [min(...bx) - r, min(...by) - r, max(...bx) + r, max(...by) + r]]; } else last = null;      // 사람과, 두 손을 이은 바의 양 끝(원판)은 배경으로 보지 않는다
       }
       for (const p of plates) if (i === p.i) p.T.start(i, grab); else if (i > p.i) p.T.step(i, grab, i === N - 1);
       tiny.c.imageSmoothingQuality = 'medium'; tiny.c.drawImage(clip.canvas, 0, 0, 48, 64); { const g = tiny.c.getImageData(0, 0, 48, 64).data, u = new Uint8Array(3072); for (let k = 0; k < 3072; k++) u[k] = (g[k * 4] * 77 + g[k * 4 + 1] * 150 + g[k * 4 + 2] * 29) >> 8; F.push(u); }
-      if (i % gap === 0) { small.c.imageSmoothingQuality = 'medium'; small.c.drawImage(clip.canvas, 0, 0, hw, hh); const g = small.c.getImageData(0, 0, hw, hh).data; shake.step(f.t, q => cv.gray(g, q), [hole, ...plates.map(p => { const [x, y] = i >= p.i ? p.T.c : p.e, u = p.e[2] * 1.12 + 10, w = p.e[3] * 1.12 + 10; return [(x - u) / 2, (y - w) / 2, (x + u) / 2, (y + w) / 2]; })].filter(Boolean)); }
+      if (i % gap === 0) { small.c.imageSmoothingQuality = 'medium'; small.c.drawImage(clip.canvas, 0, 0, hw, hh); const g = small.c.getImageData(0, 0, hw, hh).data; shake.step(f.t, q => cv.gray(g, q), [...(hole || []), ...plates.filter(p => i >= p.i).map(p => { const [x, y] = p.T.c, u = p.e[2] * 1.12 + 10, w = p.e[3] * 1.12 + 10; return [(x - u) / 2, (y - w) / 2, (x + u) / 2, (y + w) / 2]; })]); }
       if (bg.has(i)) { const u = new Uint8Array(W * H); cv.temp(() => { const q = cv.alloc(W * H); grab(0, 0, W, H, q); u.set(cv.u8(q, W * H)); }); B.push(u); }
       if (performance.now() - slow > 60) { tell((i + 1) / all, i, last); await new Promise(r => setTimeout(r)); slow = performance.now(); }      // 화면이 멈추지 않게 틈을 준다
     }
@@ -86,9 +87,9 @@ export async function run(clip, cv, pose, o, tell = () => {}, stop = {}) {
       const e = a.view.plateError, lost = o.near ? 1 - q01(paths.near, a) : 0;
       if (a.late) notes.push('영상이 반복 중간에 시작해서 그 반복은 빼고 셌어요.');
       if (!a.scaled) notes.push('원판도 키도 몰라 길이와 속도는 비웠어요.');
-      if (lost > .15) notes.push(`원판이 가려진 장면이 ${(lost * 100).toFixed(0)}% 있어요.`);
+      if (lost > .15 && lost <= .4) notes.push(`원판이 가려진 장면이 ${(lost * 100).toFixed(0)}% 있어요.`);
       if (o.near && !o.plate) notes.push(o.far ? `원판 지름은 바 길이로 계산해 ${(a.view.plate * 100).toFixed(0)}cm로 봤어요.` : '원판 지름을 45cm로 보고 쟀어요. 실제와 다르면 cm와 속도도 그 비율만큼 달라져요.');
-      a.doubt = o.near && (e > .05 ? `원판의 크기와 자리가 서로 ${(e * 100).toFixed(0)}% 어긋나요. 원판 표시와 지름, 두께를 다시 확인해 주세요.` : (o.height && Math.abs(a.height / o.height - 1) > .13) || !(a.height > 128 && a.height < 208) ? `몸 크기를 거꾸로 셈하면 키가 ${a.height.toFixed(0)}cm예요. 원판 지름이나 두께가 틀렸을 수 있어요.` : null) || null;
+      a.doubt = o.near && (lost > .4 ? `반복하는 동안 원판을 따라가지 못한 장면이 ${(lost * 100).toFixed(0)}%예요. 원판이 잘 보이는 장면에서 다시 맞춰 주세요.` : e > .05 ? `원판의 크기와 자리가 서로 ${(e * 100).toFixed(0)}% 어긋나요. 원판 표시와 지름, 두께를 다시 확인해 주세요.` : (o.height && Math.abs(a.height / o.height - 1) > .13) || !(a.height > 128 && a.height < 208) ? `몸 크기를 거꾸로 셈하면 키가 ${a.height.toFixed(0)}cm예요. 원판 지름이나 두께가 틀렸을 수 있어요.` : null) || null;
       /* 그림은 흔들림을 되돌리기 전 화면에 그려야 맞는다 */
       const px = a.px = new Float64Array(T * 16).fill(NaN), z = new Float64Array(16), R = a.back = M && M.map(invert);
       for (let i = 0; i < T; i++) { if (!fin(a.q[i * 4])) continue; points(a.q, i * 4, a.bone, a.view, z); for (let j = 0; j < 16; j += 2) { const [x, y] = R ? move(R[i], z[j], z[j + 1]) : [z[j], z[j + 1]]; px[i * 16 + j] = x; px[i * 16 + j + 1] = y; } }
