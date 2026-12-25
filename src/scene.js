@@ -1,9 +1,8 @@
-/* 고칠 점이나 눈여겨볼 곳을 보여 주는 장면 두 개. 사진 위에 뼈대를 선으로 그린 SVG 글자를 만든다 */
+/* 고칠 점이나 눈여겨볼 곳을 보여 주는 장면 두 개. 사진 위에 뼈대를 선으로 그린다 */
 import { fin, median } from './num.js';
 import { move } from './cv.js';
 
 const { min, max, hypot, round, abs } = Math, MINT = '#6FEFC9', GOLD = '#FFCB52', DARK = '#17123A';
-const line = (q, col, w, o = 1, d = '') => `<polyline points="${q.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="none" stroke="${col}" stroke-width="${w.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="${o}"${d && ` stroke-dasharray="${d}"`}/>`;
 
 /* 고른 간격의 번호 i → 영상의 장면 번호 */
 export const frameAt = (clip, a, i) => { const t = a.t0 + i / a.fps, k = clip.at(t); return k + 1 < clip.N && abs(clip.list[k + 1].t - t) < abs(clip.list[k].t - t) ? k + 1 : k; };
@@ -34,7 +33,7 @@ export function choose(a, j, t) {
   const win = [ok[0].i, ok[0].p]; return [{ i: ok[0].i, cap: '시작', win }, { i: ok[0].p, cap: '맨 아래' + knee, win, level: true }];
 }
 
-/* 고른 장면을 그린다. { svg, cap }의 목록 */
+/* 고른 장면을 사진 위에 선으로 그린다. [{ c: 설명, b: jpg }] */
 export async function scenes(clip, a, j, t) {
   const out = [], W = clip.W, H = clip.H, s = a.side;
   for (const q of choose(a, j, t)) {
@@ -42,18 +41,19 @@ export async function scenes(clip, a, j, t) {
     let x0 = min(...pts.map(p => p[0])) - size * .35, x1 = max(...pts.map(p => p[0])) + size * .35, y0 = min(...pts.map(p => p[1])) - size * .42; const y1 = max(...pts.map(p => p[1])) + size * .16;
     const h = max(y1 - y0, (x1 - x0) / .8), w = h * .8, fit = (v, z, lim) => z < lim ? min(max(0, v), lim - z) : (lim - z) / 2; x0 = fit((x0 + x1 - w) / 2, w, W); y0 = fit(y1 - h, h, H);
     await clip.grab(frameAt(clip, a, q.i));
-    const k = min(1.5, 560 / h), pic = clip.sheet(round(w * k), round(h * k)); pic.c.fillStyle = DARK; pic.c.fillRect(0, 0, pic.width, pic.height); pic.c.imageSmoothingQuality = 'high'; pic.c.drawImage(clip.canvas, -x0 * k, -y0 * k, W * k, H * k); pic.c.fillStyle = 'rgba(12,8,40,.2)'; pic.c.fillRect(0, 0, pic.width, pic.height);      // 사진을 조금 어둡게 해야 선이 보인다
-    const u = h / 186, L = limb(a, q.i), dash = `${(u * 3).toFixed(1)} ${(u * 3.4).toFixed(1)}`, e = disc(a, q.i); let o = '';
-    if (q.level && fin(a.hx[q.i])) o += line([[a.hx[q.i] - .16, a.ky[q.i], a.bone.w_hip], [a.kx[q.i] + .10, a.ky[q.i], a.kz[q.i]]].map(p => world(a, q.i, ...p)), '#fff', u * 1.3, .95, dash);      // 무릎 높이 선. 골반이 이 선보다 아래면 기준을 넘은 것이다
-    if (q.plumb) o += line([[a.mid, 0, 0], [a.mid, max(...q.win.map(x => a.by[x]).filter(fin)) + .05, 0]].map(p => world(a, q.i, ...p)), '#fff', u * 1.3, .95, dash);
-    if (q.ghost !== undefined) { const g = limb(a, q.ghost).slice(0, 2), d = [L[1][0] - g[1][0], L[1][1] - g[1][1]]; o += line(g.map(p => [p[0] + d[0], p[1] + d[1]]), '#fff', u * 2, .8, dash); }
-    if (e) o += `<ellipse cx="${e[0].toFixed(1)}" cy="${e[1].toFixed(1)}" rx="${e[2].toFixed(1)}" ry="${e[3].toFixed(1)}" fill="none" stroke="#fff" stroke-width="${(u * 1.1).toFixed(1)}" stroke-opacity=".75"/>`;
+    const k = min(2, 900 / h), pic = clip.sheet(round(w * k), round(h * k)), c = pic.c, u = h / 186; c.fillStyle = DARK; c.fillRect(0, 0, pic.width, pic.height); c.imageSmoothingQuality = 'high'; c.drawImage(clip.canvas, -x0 * k, -y0 * k, W * k, H * k); c.fillStyle = 'rgba(12,8,40,.2)'; c.fillRect(0, 0, pic.width, pic.height);      // 사진을 조금 어둡게 해야 선이 보인다
+    c.setTransform(k, 0, 0, k, -x0 * k, -y0 * k); c.lineCap = c.lineJoin = 'round';
+    const line = (P, col, wide, o = 1, dash = 0) => { c.globalAlpha = o; c.strokeStyle = col; c.lineWidth = wide; c.setLineDash(dash ? [u * 3, u * 3.4] : []); c.beginPath(); P.forEach(([x, y], n) => n ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); c.globalAlpha = 1; c.setLineDash([]); }, spot = ([x, y], r, fill, edge, wide) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = fill; c.fill(); c.strokeStyle = edge; c.lineWidth = wide; c.stroke(); }, L = limb(a, q.i), e = disc(a, q.i);
+    if (q.level && fin(a.hx[q.i])) line([[a.hx[q.i] - .16, a.ky[q.i], a.bone.w_hip], [a.kx[q.i] + .10, a.ky[q.i], a.kz[q.i]]].map(p => world(a, q.i, ...p)), '#fff', u * 1.3, .95, 1);      // 무릎 높이 선. 골반이 이 선보다 아래면 기준을 넘은 것이다
+    if (q.plumb) line([[a.mid, 0, 0], [a.mid, max(...q.win.map(x => a.by[x]).filter(fin)) + .05, 0]].map(p => world(a, q.i, ...p)), '#fff', u * 1.3, .95, 1);
+    if (q.ghost !== undefined) { const g = limb(a, q.ghost).slice(0, 2), d = [L[1][0] - g[1][0], L[1][1] - g[1][1]]; line(g.map(p => [p[0] + d[0], p[1] + d[1]]), '#fff', u * 2, .8, 1); }
+    if (e) { c.globalAlpha = .75; c.strokeStyle = '#fff'; c.lineWidth = u * 1.1; c.beginPath(); c.ellipse(e[0], e[1], e[2], e[3], 0, 0, 7); c.stroke(); c.globalAlpha = 1; }
     if (L.every(p => fin(p[0]))) {
-      o += line(L, DARK, u * 4.6, .6) + line(L.slice(1), q.hot === 'leg' ? GOLD : MINT, u * 2.9) + line(L.slice(0, 2), q.hot === 'torso' ? GOLD : MINT, u * 2.9);
-      if (q.plumb && fin(a.bx[q.i])) { const [x, y] = world(a, q.i, a.bx[q.i], a.by[q.i], 0); o += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(u * 4).toFixed(1)}" fill="${q.hot === 'bar' ? GOLD : MINT}" stroke="${DARK}" stroke-width="${u.toFixed(1)}"/>`; }
-      for (const [x, y] of L) o += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(u * 2.5).toFixed(1)}" fill="${DARK}" stroke="#fff" stroke-width="${(u * 1.2).toFixed(1)}"/>`;
+      line(L, DARK, u * 4.6, .6); line(L.slice(1), q.hot === 'leg' ? GOLD : MINT, u * 2.9); line(L.slice(0, 2), q.hot === 'torso' ? GOLD : MINT, u * 2.9);
+      if (q.plumb && fin(a.bx[q.i])) spot(world(a, q.i, a.bx[q.i], a.by[q.i], 0), u * 4, q.hot === 'bar' ? GOLD : MINT, DARK, u);
+      for (const p of L) spot(p, u * 2.5, DARK, '#fff', u * 1.2);
     }
-    out.push({ cap: q.cap, svg: `<svg viewBox="${x0.toFixed(1)} ${y0.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" role="img" aria-label="${q.cap}"><image href="${pic.toDataURL('image/jpeg', .82)}" x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" preserveAspectRatio="none"/>${o}</svg>` });
+    const b = await new Promise(r => pic.toBlob(r, 'image/jpeg', .84)); if (b) out.push({ c: q.cap, b });
   }
   return out;
 }

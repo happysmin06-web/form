@@ -1,7 +1,8 @@
 /* 근력앱: 인터넷이 없어도 열리게 앱 파일을 휴대폰에 둔다. 판이 바뀌면 V를 올린다(app/main.js의 V와 같게).
    이 주소(happysmin06-web.github.io)는 오르다와 함께 쓰므로, 지울 때는 이름이 gym-이나 jase-로 시작하는 것만 지운다 */
-const V = 'gym-2.0.0', BIG = 'gym-model-1', LIB = 'gym-lib-0.10.32';
-const FILES = ['./', './app.css', './manifest.webmanifest', './data/moves.json', './fonts/title.woff2', './icons/g-32.png', './icons/g-180.png', './icons/g-192.png', ...['main', 'map', 'figure', 'fb', 'store', 'link', 'seal'].map(n => `./app/${n}.js`)];
+const V = 'gym-2.1.0', BIG = 'gym-model-1', LIB = 'gym-lib-0.10.32';
+const FILES = ['./', './app.css', './manifest.webmanifest', './data/moves.json', './fonts/title.woff2', './icons/g-32.png', './icons/g-180.png', './icons/g-192.png', ...['main', 'map', 'figure', 'fb', 'store', 'link', 'seal', 'scan'].map(n => `./app/${n}.js`),
+  './src/cv.wasm', ...['analyze', 'cv', 'demux', 'fit', 'lines', 'motion', 'num', 'plate', 'play', 'pose', 'run', 'scene', 'video', 'words'].map(n => `./src/${n}.js`)];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => /^(gym|jase)-/.test(k) && ![V, BIG, LIB].includes(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())));

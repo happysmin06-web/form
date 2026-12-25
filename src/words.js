@@ -63,7 +63,7 @@ export function fix(it, n) {
   const { k, bad, rg: r } = it, x = bad.map(b => it.x[b - 1]), w = when(bad, n), m = mean(x), hi = r[1] !== null && m > r[1], s = span(x, it.dp, it.u);
   const usual = r[0] !== null && r[1] !== null ? `평소에는 ${num(r[0], it.dp)}~${num(r[1], it.dp)}${it.u}예요.` : r[1] !== null ? `평소에는 ${num(r[1], it.dp)}${it.u}까지예요.` : r[0] !== null ? `평소에는 ${num(r[0], it.dp)}${it.u} 넘게 걸려요.` : '';
   const every = bad.length === n && n > 1 ? `${n}번 모두 ` : '', some = n > 1 && !every ? '반복이 있어요.' : null;
-  if (k === 'redip') return [some ? '올라오다 다시 내려간 ' + some : `${every}올라오다 다시 내려갔어요.`, '한 번에 끝까지 올라오기', `${w}올라오던 바가 ${s} 다시 내려갔어요.`, '무게를 조금 낮추고, 멈추지 말고 끝까지 올라오세요.'];
+  if (k === 'redip') return [some ? '올라오다 다시 내려간 ' + some : `${every}올라오다 다시 내려갔어요.`, '한 번에 끝까지 올라오기', `${w}올라오던 몸이 ${s} 다시 내려갔어요.`, '무게를 조금 낮추고, 멈추지 말고 끝까지 올라오세요.'];
   if (k === 'depth' && it.own) return [some ? '평소보다 얕게 앉은 ' + some : `${every}평소보다 얕게 앉았어요.`, '평소 깊이까지 앉기', `${w}골반이 무릎보다 ${s} 아래까지만 내려갔어요. 평소에는 ${num(r[0])}cm보다 깊어요.`, '서두르지 말고, 평소 멈추던 곳까지 내려간 뒤 올라오세요.'];
   if (k === 'depth') return [some ? '깊이가 모자란 ' + some : `깊이가 ${every}모자라요.`, '조금 더 깊이 앉기', it.goal === 0 ? `${w}골반이 무릎보다 ${span(x.map(v => -v), 0, 'cm')} 높은 데서 멈췄어요.` : `${w}목표 깊이보다 ${span(x.map(v => it.goal - v), 0, 'cm')} 얕았어요.`, '무게를 낮추고, 골반이 무릎 아래로 내려간 뒤 올라오세요.'];
   if (k === 'hips') return [`${w}엉덩이가 먼저 올라왔어요.`, '가슴과 엉덩이를 같이 올리기', `${w}올라오기 시작하면서 상체가 ${s} 더 숙여졌어요. ${usual}`, '바닥을 밀 때 가슴도 같이 들어 올리세요.'];

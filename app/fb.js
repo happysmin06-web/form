@@ -2,7 +2,7 @@
    { m 운동, d 날짜, at 넣은 때, s: { l 기록 이름, n 세트 번호(0부터) }, kg, r,
      t 첫 줄(결론), t2 둘째 줄, fix: [{ t 고칠 것, how 이렇게, what 무슨 일이 있었나, rep 몇 회째 }] 중요한 것부터,
      ok: [잘한 것], big: [['12','회','반복'], …] 큰 숫자 4개까지, pics: [{ f 그림, c 설명 }], rep: { n 이름, u 단위, v: [반복마다], bad: [회째] },
-     num: [{ n 이름, v 값, w 덧붙임, st: ok·check·unsure·na·info, x 지난번과 비교할 숫자 }], trust 얼마나 믿을 수 있나, note 덧붙이는 말, new 아직 안 봄 } */
+     num: [{ n 이름, v 값, w 덧붙임, st: ok·check·unsure·na·info, x 지난번과 비교할 숫자 }], mind 꼭 알아 둘 한 줄, trust 얼마나 믿을 수 있나, note 덧붙이는 말, new 아직 안 봄 } */
 const E = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), STATE = { ok: '통과', check: '확인 필요', unsure: '불확실', na: '측정 불가', info: '참고' };
 const go = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>', ok = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
@@ -22,9 +22,9 @@ export function page(f, M, { B, I, dateT, prev }) {
   const set = [f.s ? `${f.s.n + 1}세트` : '', +f.kg ? `${f.kg}kg${m.each ? '씩' : ''}${f.r ? ' × ' + f.r : ''}` : f.r ? f.r + '회' : ''].filter(Boolean).join(', ');
   return `<div class="bar">${B('fback', I('back'), 'rb', 'aria-label="뒤로"')}<b>${E(m.n || '분석')}</b>${B('fdel:' + E(f.id), I('del'), 'rb', 'aria-label="이 분석 지우기"')}</div><div class="body fbp"><p class="sub">${dateT(f.d)}${set ? ' · ' + E(set) : ''}</p><h1 class="say">${E(f.t)}${f.t2 ? `<span>${E(f.t2)}</span>` : ''}</h1>
   ${(f.big || []).length ? `<div class="kpi">${f.big.map(([a, u, w]) => `<div><b>${E(a)}<i>${E(u)}</i></b><small>${E(w)}</small></div>`).join('')}</div>` : ''}
-  <section class="one${one ? '' : ' fine'}"><small>${one ? '다음에 이것 하나' : '다음에'}</small><h2>${E(one ? one.t : f.next || '이대로 한 번 더')}</h2><p>${E(one ? one.how : f.nextHow || '고칠 점을 새로 만들지 않아도 돼요.')}</p>${one && one.what ? `<p class="why">${one.rep ? `<b>${E(one.rep)}</b> ` : ''}${E(one.what)}</p>` : ''}</section>
+  ${f.mind ? `<p class="tip">${E(f.mind)}</p>` : ''}<section class="one${one ? '' : ' fine'}"><small>${one ? '다음에 이것 하나' : '다음에'}</small><h2>${E(one ? one.t : f.next || '이대로 한 번 더')}</h2><p>${E(one ? one.how : f.nextHow || '고칠 점을 새로 만들지 않아도 돼요.')}</p>${one && one.what ? `<p class="why">${one.rep ? `<b>${E(one.rep)}</b> ` : ''}${E(one.what)}</p>` : ''}</section>
   ${(f.pics || []).length ? `<div class="shots${f.pics.length > 2 ? ' more' : ''}">${f.pics.map((p, i) => `<figure><button type="button" data-a="pic:${i}" aria-label="${E(p.c)} 크게 보기"><img data-f="${E(p.f)}" alt="${E(p.c)}"></button><figcaption>${E(p.c)}</figcaption></figure>`).join('')}</div>` : ''}
-  ${f.film ? B('film:' + E(f.id), I('play') + '영상에 겹쳐 보기', 'ghost') : ''}
+  ${f.film ? B('film:' + E(f.id), I('play') + '영상에 겹쳐 보기', 'ghost shot') : ''}
   ${f.rep && f.rep.v.length > 1 ? bars(f.rep) : ''}
   ${was.length ? `<h2>지난번과 비교 <small>${dateT(prev.d)}</small></h2><dl class="num">${was.map(([q, p]) => `<div><dt>${E(q.n)}</dt><dd>${E(p.v)} → ${E(q.v)}</dd></div>`).join('')}</dl>` : ''}
   ${see.length ? `<h2>확인할 것</h2><dl class="num">${see.map(q => cell({ ...q, w: [STATE[q.st], q.w].filter(Boolean).join('. ') })).join('')}</dl>` : ''}

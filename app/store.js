@@ -14,6 +14,7 @@ const set = (s, k, v) => v === null || v === undefined ? s.delete(k) : s.put(v, 
 export async function all() { const o = {}; let ks; const vs = await run(['docs'], 'readonly', s => { const q = s.getAllKeys(); q.onsuccess = () => { ks = q.result; }; return s.getAll(); }); ks.forEach((k, i) => { o[k] = vs[i]; }); return o; }
 export const put = (path, data) => run(['docs'], 'readwrite', s => { set(s, path, data); });
 export const file = name => run(['files'], 'readonly', s => s.get(name));
+export const add = files => run(['files'], 'readwrite', s => { for (const [n, b] of files) s.put(b, n); });
 export const drop = names => run(['files'], 'readwrite', s => { for (const n of names) s.delete(n); });
 export const kv = { get: async (k, v = null) => (await run(['kv'], 'readonly', s => s.get(k))) ?? v, set: (k, v) => run(['kv'], 'readwrite', s => { set(s, k, v); }) };
 

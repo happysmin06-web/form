@@ -17,14 +17,14 @@ export function check(o, moves, files = o.files || {}) {
     if (x === null) continue; if (typeof x !== 'object' || Array.isArray(x)) { no(p, '내용이 객체가 아니에요'); continue; }
     if (!p.startsWith('feedback/')) continue;
     const m = moves[x.m] || o.docs['moves/' + x.m]; if (!m) no(p, `m "${x.m}"은 없는 운동이에요(data/moves.json)`);
-    if (!/^\d{4}-\d\d-\d\d$/.test(x.d || '')) no(p, 'd는 2026-12-25처럼 적어요'); if (!str(x.t, 60)) no(p, 't(첫 줄)는 60자 안이에요'); if (x.t2 !== undefined && !str(x.t2, 60)) no(p, 't2는 60자 안이에요');
+    if (!/^\d{4}-\d\d-\d\d$/.test(x.d || '')) no(p, 'd는 2026-12-25처럼 적어요'); if (!str(x.t, 60)) no(p, 't(첫 줄)는 60자 안이에요'); if (x.t2 !== undefined && !str(x.t2, 60)) no(p, 't2는 60자 안이에요'); if (x.mind !== undefined && !str(x.mind, 100)) no(p, 'mind는 100자 안이에요');
     if (x.s && !(str(x.s.l, 40) && Number.isInteger(x.s.n) && x.s.n >= 0)) no(p, 's는 { l: 기록 이름, n: 0부터 센 세트 번호 }예요');
     (x.fix || []).forEach((f, i) => { if (!str(f.t, 40) || !str(f.how, 120)) no(p, `fix[${i}]에는 t(40자)와 how(120자)가 필요해요`); if (f.what !== undefined && !str(f.what, 160)) no(p, `fix[${i}].what은 160자 안이에요`); }); if ((x.fix || []).length > 3) no(p, '고칠 것은 3개까지예요');
     (x.big || []).forEach((b, i) => { if (!Array.isArray(b) || b.length !== 3 || b.some(v => typeof v !== 'string') || b[0].length > 7) no(p, `big[${i}]는 ["12","회","반복"] 모양이에요`); }); if ((x.big || []).length > 4) no(p, 'big은 4개까지예요');
     (x.num || []).forEach((q, i) => { if (!str(q.n, 20) || !str(q.v, 24) || !STATE.includes(q.st)) no(p, `num[${i}]에는 n, v, st(${STATE.join('·')})가 필요해요`); });
     if (x.rep && !(str(x.rep.n, 20) && Array.isArray(x.rep.v) && x.rep.v.every(v => v === null || Number.isFinite(v)))) no(p, 'rep은 { n, u, v: [숫자…], bad: [회째…] }예요');
     (x.pics || []).forEach((q, i) => { if (!str(q.f, 60) || !(q.f in files)) no(p, `pics[${i}]의 그림 ${q.f}이 files에 없어요`); else used.add(q.f); if (!str(q.c, 40)) no(p, `pics[${i}].c(설명 40자)가 필요해요`); });
-    if ([x.t, x.t2, x.next, x.nextHow, x.trust, x.note, ...(x.ok || []), ...(x.big || []).flat(), ...(x.fix || []).concat(x.num || [], x.pics || []).flatMap(q => Object.values(q))].some(v => typeof v === 'string' && /undefined|NaN|null|\[object/.test(v))) no(p, '비어 있는 값이 글에 섞였어요');
+    if ([x.t, x.t2, x.mind, x.next, x.nextHow, x.trust, x.note, ...(x.ok || []), ...(x.big || []).flat(), ...(x.fix || []).concat(x.num || [], x.pics || []).flatMap(q => Object.values(q))].some(v => typeof v === 'string' && /undefined|NaN|null|\[object/.test(v))) no(p, '비어 있는 값이 글에 섞였어요');
   }
   for (const f of Object.keys(files)) if (!used.has(f)) no(f, '어느 분석에서도 쓰지 않는 그림이에요');
   return bad;
