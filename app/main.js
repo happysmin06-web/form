@@ -15,14 +15,14 @@ import * as store from './store.js';
 import * as link from './link.js';
 import { $, E, I, B, led, setLed, drain, flip, panel, note } from './ui.js';
 
-const V='3.0.0';
+const V='3.1.0';
 const pad=n=>String(n).padStart(2,'0'),ymd=(d=new Date())=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const WD='일월화수목금토',num=x=>x!==''&&x!=null&&isFinite(x),nk=x=>+(+x).toFixed(2)+'',mmss=s=>Math.floor(s/60)+':'+pad(s%60),restT=s=>!s?'안 쉼':s<120?s+'초':Math.floor(s/60)+'분'+(s%60?' '+s%60+'초':'');
 const has=w=>{const c=String(w).charCodeAt(String(w).length-1);return c>=0xac00&&c<=0xd7a3&&(c-0xac00)%28>0},ya=w=>w+(has(w)?'이에요':'예요');
 const dateT=d=>{const[y,m,k]=d.split('-').map(Number);return m+'월 '+k+'일('+WD[new Date(y,m-1,k).getDay()]+')'};
 const PART={chest:'가슴',back:'등',sh:'어깨',arm:'팔',leg:'하체',core:'배와 허리'};
 const D={places:{},moves:{},plan:{},logs:{},feedback:{},me:{}};               // 저장소에 있는 문서들
-const U={place:null,day:null,sheet:null,inp:{},wl:null,old:0};                // 화면 상태
+const U={place:null,day:null,sheet:null,inp:{},full:{},wl:null,old:0};                // 화면 상태
 let L=null,ready=false,base={},my=null;                                       // 지금 하는 운동, 다 읽었는지, 기본 운동, 연결 코드
 const solo=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 
@@ -110,7 +110,7 @@ function resume(){if(L||U.old)return 0;U.old=1;const x=read('gym-live');if(x&&x.
 function inp(){const i=cur(),m=D.moves[i.m];if(!U.inp[i.m]){const g=goal(i.m,L.day),s=i.s[i.s.length-1];U.inp[i.m]=s?{kg:s.kg??'',v:(m.u==='s'?s.sec:s.r)??''}:{kg:g.kg??m.start??'',v:g.v??m.start??''}}return U.inp[i.m]}
 function log(){const i=cur(),m=D.moves[i.m],x=inp(),v=+x.v,kg=+x.kg||0;sound();
  if(!(v>0)){toast(m.u==='s'?'버틴 시간을 넣어 주세요':'횟수를 넣어 주세요');return}if(m.u==='kr'&&!num(x.kg)&&m.start){toast('무게를 넣어 주세요');return}if(v>(m.u==='s'?1200:200)||kg>400||v%1){toast('숫자를 한 번 확인해 주세요');return}
- i.s.push({...(m.u==='kr'?{kg,r:v}:m.u==='s'?{sec:v}:{r:v}),at:Date.now()});L.ask=[L.i,i.s.length-1];const g=goal(i.m,L.day);
+ i.s.push({...(m.u==='kr'?{kg,r:v}:m.u==='s'?{sec:v}:{r:v}),at:Date.now()});L.ask=[L.i,i.s.length-1];U.again=0;delete U.full[i.m];const g=goal(i.m,L.day);
  const all=L.items.every(done);L.rest=!all&&g.rest?{end:Date.now()+g.rest*1000,dur:g.rest}:null;U.rang=0;
  if(i.s.length===i.n&&!all){const n=L.items.findIndex((q,k)=>k>L.i&&!done(q));L.i=n>=0?n:L.items.findIndex(q=>!done(q));const to=cur().p;
   if(to&&to!==i.p){L.rest=null;L.ask=null;L.place=U.place=to;U.hop=i.p;U.day=null;put();return go('map','down')}toast(m.n+' 끝! 다음은 '+D.moves[cur().m].n)}
@@ -129,7 +129,8 @@ let WL=null;async function wake(on){try{if(!on){WL&&WL.release();WL=null;return}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(L)wake(true);pump();if(route()==='now')render();else tick();if(Date.now()-link.seen.at>15e3)sync()}});
 
 /* ── 화면 ── */
-const wd=v=>Math.max(1,String(v).length*.6+.2).toFixed(2)+'em';
+/* 적은 숫자만큼 넓게(숫자 .6em, 점 .27em). 단위까지 길면 조금 작게 */
+const fit=(v,u)=>{v=String(v);return'width:'+Math.max(.9,[...v].reduce((a,c)=>a+(c==='.'?.27:.6),.08)).toFixed(2)+'em'+((v+u).length>6?';font-size:24px':'')},refit=el=>{el.style.cssText=fit(el.value,el.nextElementSibling.textContent)};
 const route=()=>{const h=location.hash.slice(1);return/^(log|set)$/.test(h)||h==='now'&&L?h:h.startsWith('x-')&&D.moves[h.slice(2)]?'x':'map'};
 /* 화면 옮기기. 안으로 들어가거나 올라올 때만 지나온 길에 남긴다: 뒤로 밀어도 같은 화면이 두 번 나오지 않게 */
 let way='';const go=(h,how='in')=>{U.sheet=null;if(location.hash.slice(1)===h)return render(1);if(how==='in'||how==='up'){way=how;location.hash=h}else{history.replaceState(null,'','#'+h);flip(render,how)}};
@@ -142,7 +143,7 @@ function render(top){const r=route(),v=$('#view'),key=r==='map'?r:location.hash;
  const f=v.querySelector('[data-fig]');if(f)Fig.play(f,D.moves[f.dataset.fig].fig,f.dataset.fig);if(r==='x')read1(key.slice(3));else if(r==='now'&&!cur().s.length)read1(cur().m);
  $('#tabs').innerHTML=[['map','map','운동'],['log','log','기록']].map(([h,i,t])=>{const on=h===(r==='log'||r==='set'?'log':'map');return`<button type="button" data-a="tab:${h}" class="${on?'on':''}"${on?' aria-current="page"':''}>${I(i)}${t}</button>`}).join('');
  const m=$('#mini');m.hidden=!L||r==='now';if(L&&r!=='now'){const i=cur();m.innerHTML=`<span><b>${miniT(left())}</b><small>${E((D.moves[i.m]||{}).n)} ${i.s.length}/${i.n}세트</small></span>${I('go')}`}
- const it=v.querySelector('.its .on');if(it)it.parentNode.scrollLeft=it.offsetLeft-it.parentNode.offsetLeft-28;$('#tabs').hidden=r==='now';document.body.className=(r==='now'?'':'tabs')+(m.hidden?'':' mini')+(r==='now'||r==='x'?' over':'');
+ const it=v.querySelector('.its .on');if(it)it.parentNode.scrollLeft=it.offsetLeft-it.parentNode.offsetLeft-28;$('#tabs').hidden=r==='now';document.body.className=(r==='now'?'':'tabs')+(m.hidden?'':' mini')+(r==='now'?' work':r==='x'?' over':'');
  if(L&&L.rest)drain($('#ledb'),L.rest.end-Date.now(),L.rest.dur*1000);tick();sheet();state()}
 
 const P0=()=>Object.entries(D.places).sort((a,b)=>(a[1].o||0)-(b[1].o||0));
@@ -167,9 +168,10 @@ function today(R,Y,dy,td){if(!R)return'<section class="day"><h2>오늘 루틴</h
 const vLink=()=>`<div class="top"><div class="hd"><h1>근력앱</h1></div></div><div class="body"><h1>클로드와 이어 주세요</h1><p class="sub">한 번만 하면 돼요. 이으면 우리 헬스장 지도와 루틴이 들어와요. 영상에서 찾은 고칠 점도 글로 와요.</p><ol class="how join"><li>아래 단추로 연결 코드를 복사해요.</li><li>근력앱을 이어서 만드는 클로드 채팅에 붙여 넣어 보내요.</li><li>클로드가 넣었다고 하면 여기서 기다려요. 1~2분 안에 저절로 바뀌어요.</li></ol>${B('code','연결 코드 복사','btn',my?'':'disabled')}<p class="code">${my?E(my.code):'코드를 만드는 중이에요'}</p>${B('pull','지금 확인','ghost')}<p class="sub mid" id="seen">${seenT()}</p><p class="sub">연결 코드는 남이 봐도 괜찮아요. 넣어 주는 내용은 이 휴대폰에서만 열려요.</p></div>`;
 /* 새로 온 고칠 점 */
 const news=()=>{const M=[...new Set(Object.values(D.feedback).filter(f=>f.new&&D.moves[f.m]).map(f=>f.m))];return M.length?`<div class="pick news">${M.slice(0,4).map(m=>{const n=tips(m).fix.length;return`<button type="button" data-a="move:${E(m)}"><i>${n||I('ok')}</i><span><b>${n?'새 고칠 점 '+n+'가지':'고칠 점이 없었어요'}</b><small>${E(D.moves[m].n)}</small></span>${I('go')}</button>`}).join('')}</div>`:''};
-/* 고칠 점 카드. 짧게(short)는 할 일만 */
-function fixT(m,short){const T=tips(m);if(!T)return'';const d=+T.d.slice(5,7)+'월 '+ +T.d.slice(8)+'일 영상';if(!T.fix.length)return short?'':`<section class="fix none1"><h2>지난번엔 고칠 점이 없었어요<small>${d}</small></h2><p>${E(T.next)}${T.nextHow?'. '+E(T.nextHow):''}</p></section>`;
- return`<section class="fix${short?' short':''}${T.fix.length>1?' many':''}"><h2>${short?'신경 쓸 것':'지난번 고칠 점'}${short?'':`<small>${d}</small>`}</h2><ol>${T.fix.map(q=>`<li><b>${E(q.t)}</b>${short?'':`<p>${E(q.how)}</p>${q.what?`<p class="why">${q.rep?E(q.rep)+' · ':''}${E(q.what)}</p>`:''}`}</li>`).join('')}</ol></section>`}
+/* 고칠 점 카드. 운동 중에는(k = 적은 세트 수) 할 일만 보이고, 누르면 방법까지 펼친다. 두 가지까지는 첫 세트 전에 펼쳐 둔다 */
+const wide=(T,m,k)=>U.full[m]??(!k&&T.fix.length<3);
+function fixT(m,k){const T=tips(m);if(!T)return'';const now=k!==undefined,o=!now||wide(T,m,k);const d=+T.d.slice(5,7)+'월 '+ +T.d.slice(8)+'일 영상';if(!T.fix.length)return k?'':`<section class="fix none1"><h2>지난번엔 고칠 점이 없었어요<small>${d}</small></h2><p>${E(T.next)}${T.nextHow?'. '+E(T.nextHow):''}</p></section>`;
+ return`<section class="fix${o?'':' short'}${T.fix.length>1?' many':''}"${now?` data-a="full:${E(m)}" role="button" tabindex="0" aria-expanded="${o}"`:''}><h2>지난번 고칠 점<small>${now?(o?'접기':'누르면 방법이 나와요'):d}</small></h2><ol>${T.fix.map(q=>`<li><b>${E(q.t)}</b>${!o?'':`<p>${E(q.how)}</p>${q.what?`<p class="why">${q.rep?E(q.rep)+' · ':''}${E(q.what)}</p>`:''}`}</li>`).join('')}</ol></section>`}
 function vMove(){const id=location.hash.slice(3),m=D.moves[id];if(!m)return'<div class="body"><p class="sub">불러오는 중이에요</p></div>';const W=where(id),w=W.find(x=>x.p===U.place)||W[0],g=goal(id),h=hist(id),off=w&&w.i.off,on=L&&L.items.some(i=>i.m===id);
  let s=`<div class="scene" data-fig="${E(id)}">${Fig.svg(m.fig,0,1.45)}${B('back',I('back'),'rb','aria-label="뒤로"')}</div><div class="body"><h1 class="mv">${E(m.n)}</h1><p class="sub">${E(m.mu)}${w?'. '+E(w.P.n)+' '+E(w.i.n):''}</p>`;
  if(off)s+=`<p class="warn"><b>지금은 못 쓸 수 있어요</b>${E(off)}</p>`;if(m.warn)s+=`<p class="warn"><b>꼭 지켜요</b>${E(m.warn)}</p>`;
@@ -189,17 +191,16 @@ function vNow(){const i=cur(),m=D.moves[i.m];if(!m)return`<div class="bar">${B('
  if(s!=null)h+=clock(s);
  else if(!all)h+=`<div class="scene sm" data-fig="${E(i.m)}">${Fig.svg(m.fig,0,2.1)}</div>`;
  const a=L.ask&&L.items[L.ask[0]]&&L.items[L.ask[0]].s[L.ask[1]];if(a&&a.left===undefined&&D.moves[L.items[L.ask[0]].m].u!=='s')h+=`<div class="ask1"><p>방금 세트, 몇 번 더 할 수 있었어요?</p><div>${[['0','못 해요'],['1','1번'],['2','2번'],['3','3번'],['4','4번 넘게']].map(([v,t])=>B('left:'+v,t)).join('')}</div></div>`;
- if(all)h+=`<div class="fin"><h1>다 했어요!</h1><p class="sub">${L.items.length}가지, ${setsN(L)}세트를 적었어요. 더 하려면 아래에서 한 세트 더 적어도 돼요.</p>${B('end','운동 끝내기','btn')}</div>`;
+ if(all)h+=`<div class="fin"><h1>다 했어요!</h1><p class="sub">${L.items.length}가지, ${setsN(L)}세트를 적었어요.</p></div>`;
  h+=`<div class="body"><div class="now"><h1 class="mv">${E(m.n)}</h1>${B('move:'+i.m,'방법','lnk')}${B('cam:'+i.m,I('cam')+'촬영','lnk cam')}</div>`;
- if(m.warn)h+=`<p class="warn">${E(m.warn)}</p>`;h+=fixT(i.m,k>0);
- const st=(key,v,u,l)=>`<div class="stp">${B('step:'+key+':-1','<span>−</span>','',`aria-label="${l} 줄이기"`)}<label><input id="in-${key}" data-in="${key}" inputmode="decimal" type="text" value="${E(v)}" style="width:${wd(v)}" placeholder="0" autocomplete="off" aria-label="${l}"><span>${u}</span></label>${B('step:'+key+':1','<span>+</span>','',`aria-label="${l} 늘리기"`)}</div>`;
- h+=`<p class="sn"><b>${k+1}번째 세트</b> <span>목표 ${goalT(m,g)}</span></p><div class="inp">${m.u==='kr'?st('kg',x.kg,m.each?'kg씩':'kg','무게'):''}${st('v',x.v,m.u==='s'?'초':m.side?'회씩':'회',m.u==='s'?'시간':'횟수')}</div>${!k?`<p class="sub">${E(g.why)}${g.tip?' '+E(g.tip):''}</p>`:''}`;
- h+=`<div class="foot">${B('log',g.rest&&!(L.items.every(q=>q===i?q.s.length+1>=q.n:done(q)))?'적고 '+restT(g.rest)+' 쉬기':'적기','btn big')}</div>`;
- h+=`<div class="rest"><span>쉬는 시간</span>${[0,60,90,120,180].map(r=>B('rest:'+r,r?restT(r):'끔',g.rest===r?'on':'')).join('')}</div>`;
+ if(!k)h+=`<p class="sub">${E(g.why)}${g.tip?' '+E(g.tip):''}</p>`;if(m.warn)h+=`<p class="warn">${E(m.warn)}</p>`;h+=fixT(i.m,k);
+ const st=(key,v,u,l)=>`<div class="stp">${B('step:'+key+':-1','<span>−</span>','',`aria-label="${l} 줄이기"`)}<label><input id="in-${key}" data-in="${key}" inputmode="decimal" type="text" value="${E(v)}" style="${fit(v,u)}" placeholder="0" autocomplete="off" aria-label="${l}"><span>${u}</span></label>${B('step:'+key+':1','<span>+</span>','',`aria-label="${l} 늘리기"`)}</div>`;
+ const rest=`<div class="rest"><span>쉬는 시간</span>${[0,60,90,120,180].map(r=>B('rest:'+r,r?restT(r):'끔',g.rest===r?'on':'')).join('')}</div>`;
  if(k)h+=`<ul class="sets">${i.s.map((q,n)=>`<li><button type="button" data-a="edit:${L.id}:${i.m}:${n}"><i>${n+1}</i><b>${setT(m,q)}</b><small>${q.left===undefined?'':q.left>=4?'4번 넘게 남음':q.left+'번 남음'}</small><span>고치기</span></button>${B(`shot:${L.id}:${i.m}:${n}`,I('cam'),'cambtn'+(q.cam?' on':''),`aria-pressed="${!!q.cam}" aria-label="${n+1}세트를 촬영했어요"`)}</li>`).join('')}</ul>${L.items.some(q=>q.s.some(q=>q.cam))?'':'<p class="sub">영상을 찍은 세트는 카메라를 눌러 두세요. 끝나면 보낼 글을 만들어 드려요.</p>'}`;
- const p=hist(i.m)[0];if(p)h+=`<p class="sub">지난번 ${dateT(p.d)}: ${setsT(m,p.s)}</p>`;
+ const p=hist(i.m)[0];if(p&&(k||!g.why.startsWith('지난번')))h+=`<p class="sub">지난번 ${dateT(p.d)}: ${setsT(m,p.s)}</p>`;h+=rest;
  if(U.wl===0&&!(D.me.app||{}).wl)h+=`<p class="tip">이 화면에서는 휴대폰이 저절로 꺼질 수 있어요. 아이폰 설정의 디스플레이 및 밝기에서 자동 잠금을 5분으로 바꿔 두면 편해요. 꺼져도 남은 시간은 맞게 이어져요.${B('wl','알겠어요','lnk')}</p>`;
- return h+`${B('add','다른 운동 더하기','ghost')}</div>`}
+ /* 아래에 늘 붙어 있는 판: 지금 적을 숫자와 단추를 한눈에. 다 했으면 끝내기부터 */
+ return h+`${B('add','다른 운동 더하기','ghost')}</div>`+(all&&!U.again?`<div class="dock">${B('end','운동 끝내기','btn big')}${B('again','한 세트 더 적기','x')}</div>`:`<div class="dock"><p class="sn"><b>${k+1}번째 세트</b> <span>목표 ${goalT(m,g)}</span></p><div class="inp${m.u==='kr'?' two':''}">${m.u==='kr'?st('kg',x.kg,m.each?'kg씩':'kg','무게'):''}${st('v',x.v,m.u==='s'?'초':m.side?'회씩':'회',m.u==='s'?'시간':'횟수')}</div>${B('log',g.rest&&!(L.items.every(q=>q===i?q.s.length+1>=q.n:done(q)))?'적고 '+restT(g.rest)+' 쉬기':'적기','btn big')}</div>`)}
 
 const head=(t,x='')=>`<div class="hx"><h1>${t}</h1>${x||B('set',I('set'),'rb','aria-label="설정"')}</div>`;
 function vLog(){const S=sessions();let h='<div class="body">'+head('기록');if(!S.length)return h+`<div class="none"><p>아직 기록이 없어요.<br>세트를 적으면 날짜별로 여기에 쌓여요.</p></div></div>`;
@@ -234,12 +235,12 @@ const A={
  tab:h=>go(h==='map'?(U.place||'map'):h,'fade'),set:()=>go('set'),out:h=>go(h,'out'),place:p=>{U.place=p;pos.map=0;shown=null;flip(render,'fade')},whole:()=>{U.whole=!U.whole;flip(render,'fade')},day:d=>{U.day=d;U.place=null;flip(render,'fade')},
  move:m=>go('x-'+m),back:()=>go(U.from==='now'&&L?'now':U.from==='log'?'log':'map','out'),begin:d=>beginDay(d),
  start:m=>{const w=where(m),dy=U.day||dayOf(),Y=D.plan.now&&D.plan.now.days[dy];if(!L&&Y&&Y.items.some(i=>i.m===m))return beginDay(dy,m);begin((w.find(x=>x.p===U.place)||w[0]||{}).p||U.place,null,[m])},cur:m=>{L.i=L.items.findIndex(i=>i.m===m);go('now','up')},open:()=>{U.hop=null;go('now','up')},fold:()=>go('map','down'),
- it:n=>{L.i=+n;put();flip(render,'fade')},log,more:()=>{L.rest.end+=3e4;L.rest.dur+=30;put();render()},skip:()=>{L.rest=null;put();flip(render,'fade')},
+ it:n=>{L.i=+n;put();flip(render,'fade')},log,again:()=>{U.again=1;flip(render,'fade')},full:m=>{U.full[m]=!wide(tips(m),m,cur().s.length);flip(render,'fade')},more:()=>{L.rest.end+=3e4;L.rest.dur+=30;put();render()},skip:()=>{L.rest=null;put();flip(render,'fade')},
  left:v=>{const[a,b]=L.ask;L.items[a].s[b].left=+v;L.ask=null;put();flip(render,'fade')},rest:s=>{const i=cur();cfg({rest:{...((D.me.app||{}).rest||{}),[i.m]:+s}});if(L.rest&&+s){L.rest.end+=(+s-L.rest.dur)*1000;L.rest.dur=+s;put()}render()},
- step:(k,d)=>{const m=D.moves[cur().m],x=inp(),st=k==='kg'?(m.inc||2.5):m.u==='s'?5:1;x[k]=num(x[k])?Math.max(0,+(+x[k]+d*st).toFixed(2)):Math.max(0,+(m.start||10));const el=$('#in-'+k);el.value=x[k];el.style.width=wd(x[k])},
+ step:(k,d)=>{const m=D.moves[cur().m],x=inp(),st=k==='kg'?(m.inc||2.5):m.u==='s'?5:1;x[k]=num(x[k])?Math.max(0,+(+x[k]+d*st).toFixed(2)):Math.max(0,+(m.start||10));const el=$('#in-'+k);el.value=x[k];refit(el)},
  mute:()=>{const q=!(D.me.app||{}).mute;cfg({mute:q});if(!q){sound();beep()}toast(q?'끝나는 소리를 껐어요':'끝나는 소리를 켰어요');render()},wl:()=>{cfg({wl:1});render()},
  add:()=>{U.sheet={k:'add'};sheet()},cam:m=>{U.sheet={k:'cam',m};sheet()},end:()=>{U.sheet={k:setsN(L)?'end':'zero'};sheet()},close:()=>{U.sheet=null;sheet()},
- fin:()=>{L.memo=$('#memo').value.trim().slice(0,1000);L.end=new Date().toISOString();L.rest=null;delete L.ask;const n=setsN(L);put();L=null;keep('gym-live',null);U.inp={};U.day=null;pos['#log']=0;wake(false);go('log','down');toast(n+'세트를 저장했어요')},drop:()=>{L=null;keep('gym-live',null);U.inp={};wake(false);go('map','down')},
+ fin:()=>{L.memo=$('#memo').value.trim().slice(0,1000);L.end=new Date().toISOString();L.rest=null;delete L.ask;const n=setsN(L);put();L=null;keep('gym-live',null);U.inp={};U.full={};U.day=null;pos['#log']=0;wake(false);go('log','down');toast(n+'세트를 저장했어요')},drop:()=>{L=null;keep('gym-live',null);U.inp={};U.full={};wake(false);go('map','down')},
  edit:(id,m,n)=>{U.sheet={k:'edit',id,m,n:+n};sheet()},
  esave:()=>{const s=U.sheet,m=D.moves[s.m]||{u:'kr'},v=+$('#ed-v').value,k=$('#ed-kg'),kg=k?+k.value.replace(',','.')||0:0;if(!(v>0)||v%1||v>1200||kg>400||kg<0){toast('숫자를 확인해 주세요');return}change(s,S=>{Object.assign(S[s.n],m.u==='kr'?{kg,r:v}:m.u==='s'?{sec:v}:{r:v})});U.sheet=null;render();toast('고쳤어요')},
  edel:()=>{const s=U.sheet,b=JSON.stringify(L&&L.id===s.id?L:D.logs[s.id]);change(s,S=>S.splice(s.n,1));U.sheet=null;render();toast('세트를 지웠어요',()=>{const x=JSON.parse(b);if(L&&L.id===s.id){L=x;put()}else save('logs/'+s.id,x);render()})},
@@ -252,8 +253,8 @@ const A={
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){const[a,...r]=b.dataset.a.split(':');if(a==='move')U.from=route();A[a]&&A[a](...r);return}
  const m=e.target.closest('.mapbox');if(m&&m.dataset.map){const P=D.places[m.dataset.map],i=GymMap.hit(m.querySelector('svg'),P,e);if(i)tap(i)}});
 function tap(i){const v=(i.mv||[]).filter(m=>D.moves[m]);if(v.length===1&&!i.off){U.from='map';go('x-'+v[0])}else{U.sheet={k:'item',i};sheet()}}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&U.sheet)A.close();if(e.key!=='Enter'&&e.key!==' ')return;const g=e.target.closest&&e.target.closest('[data-item]');if(g){e.preventDefault();const P=D.places[g.closest('.mapbox').dataset.map];tap(P.items.find(i=>i.id===g.dataset.item))}else if(e.target.dataset&&e.target.dataset.in&&e.key==='Enter')e.target.blur()});
-document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.in;if(k&&L){inp()[k]=e.target.value.replace(',','.').replace(/[^\d.]/g,'');e.target.style.width=wd(e.target.value)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&U.sheet)A.close();if(e.key!=='Enter'&&e.key!==' ')return;const q=e.target.closest&&e.target.closest('.fix[data-a]');if(q){e.preventDefault();return q.click()}const g=e.target.closest&&e.target.closest('[data-item]');if(g){e.preventDefault();const P=D.places[g.closest('.mapbox').dataset.map];tap(P.items.find(i=>i.id===g.dataset.item))}else if(e.target.dataset&&e.target.dataset.in&&e.key==='Enter')e.target.blur()});
+document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.in;if(k&&L){inp()[k]=e.target.value.replace(',','.').replace(/[^\d.]/g,'');refit(e.target)}});
 document.addEventListener('focusin',e=>{if(e.target.dataset&&e.target.dataset.in)e.target.select()});
 addEventListener('hashchange',()=>{const h=way;way='';flip(render,h)});
 document.addEventListener('touchstart',()=>{},{passive:true});      // 아이폰은 이것이 있어야 누르는 동안의 모양(:active)을 보여 준다
