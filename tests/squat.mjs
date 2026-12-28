@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { Cam, Scene, shoot, lines, plain, gym } from './sim.mjs';
 import { measure, judge, baseline, dropRepeats, naturalTorso } from '../src/analyze.js';
 import * as W from '../src/words.js';
+import { choose } from '../src/scene.js';
 import { loadCV, robust, move } from '../src/cv.js';
 import { Tracker, refine } from '../src/plate.js';
 import { Shake, steady, untwist, repeats, regrid } from '../src/motion.js';
@@ -62,10 +63,13 @@ ok('너무 빨리 내려가면 짚음, 천천히는 지적하지 않음', st(Arr
 /* 5. 말과 파일, 그림 */
 ok('몇 회째', [[[1], 1], [[1, 2], 2], [[4, 5], 5], [[2, 3, 4], 5], [[1, 3, 4, 6], 8]].map(x => W.when(...x)).join('|') === '|모든 반복에서 |4·5회째에 |2~4회째에 |8번 중 4번, ');
 ok('숫자 표기', [W.num(-.2), W.num(-3.4), W.num(1.26, 1), W.span([3.2, NaN, 5.4], 0, 'cm')].join() === '0,−3,1.3,3~5cm');
-{ const wrong = [], shallow = { th: 80, al: 26 }, C = { 그대로: [Array(3).fill({ ex: 2 }), base], 엉덩이: [[{ ex: 2 }, { ex: 17 }, { ex: 19 }], base], 얕음: [[shallow, shallow, shallow], base], '기준 없이 얕음': [[shallow, shallow], null], 재하강: [[{}, { dip: .35, up: 2 }, { dip: .35, up: 2 }], null], '덜 폄': [[{}, { lk: 26 }, { lk: 26 }], base], 숙임: [Array(3).fill({ be: 54 }), base], 세움: [Array(3).fill({ be: 26 }), base], 빨리: [Array(3).fill({ down: .8 }), base], 천천히: [Array(3).fill({ down: 3.2 }), base], '한 번': [[{}], null], '한 번 얕음': [[shallow], base] };
-  for (const [nm, [rs, b]] of Object.entries(C)) { const [j, a] = J(rs, b, { seed: 30 }), t = W.tell(a.reps, j, b), o = JSON.parse(JSON.stringify(W.oreuda(a.reps, j, t, { d: '2026-12-24', kg: 60, set: 3 }))), i = o.items[0], text = [t.first, t.second || '', ...(t.cue ? [t.cue.title, t.cue.why, t.cue.how] : []), i.say.h, ...i.say.L, ...i.m.map(x => x.t), ...W.speed(a.reps, j), ...j.items.map(q => W.value(q)), ...j.items.map(q => W.note(q, a.reps) || '')]; 
+{ const wrong = [], shallow = { th: 80, al: 26 }, C = { 그대로: [Array(3).fill({ ex: 2 }), base], 엉덩이: [[{ ex: 2 }, { ex: 17 }, { ex: 19 }], base], 얕음: [[shallow, shallow, shallow], base], '기준 없이 얕음': [[shallow, shallow], null], 재하강: [[{}, { dip: .35, up: 2 }, { dip: .35, up: 2 }], null], '덜 폄': [[{}, { lk: 26 }, { lk: 26 }], base], 숙임: [Array(3).fill({ be: 54 }), base], 세움: [Array(3).fill({ be: 26 }), base], 빨리: [Array(3).fill({ down: .8 }), base], 천천히: [Array(3).fill({ down: 3.2 }), base], '한 번': [[{}], null], '한 번 얕음': [[shallow], base], 여럿: [Array(3).fill({ ...shallow, ex: 18, down: .8 }), base] };
+  for (const [nm, [rs, b]] of Object.entries(C)) { const [j, a] = J(rs, b, { seed: 30 }), t = W.tell(a.reps, j, b), o = JSON.parse(JSON.stringify(W.oreuda(a.reps, j, t, { d: '2026-12-24', kg: 60, set: 3 }))), i = o.items[0], text = [t.first, t.second || '', ...t.cues.flatMap(c => [c.title, c.why, c.how]), i.say.h, ...i.say.L, ...i.m.map(x => x.t), ...W.speed(a.reps, j), ...j.items.map(q => W.value(q)), ...j.items.map(q => W.note(q, a.reps) || '')]; 
     if (text.some(x => /NaN|undefined|null|  |[{}]/.test(x)) || i.say.h.length > 60 || i.say.L.length > 2 || i.m.length > 12 || !i.say.h || i.m.some(x => x.t.length > 40) || (i.say.mood === 'good') !== (!t.cue && i.m.every(x => ['ok', 'info'].includes(x.st)))) wrong.push([nm, text]); }
-  ok(`${Object.keys(C).length}가지 결과의 문장 · 오르다 파일`, !wrong.length, wrong); }
+  ok(`${Object.keys(C).length}가지 결과의 문장 · 오르다 파일`, !wrong.length, wrong);
+  const [j, a] = J(...C.여럿, { seed: 30 }), t = W.tell(a.reps, j, C.여럿[1]), K = t.cues.map(c => c.k), S = choose(a, j, t), one = W.tell(...(([p, q]) => [q.reps, p, null])(J(...C['기준 없이 얕음'], { seed: 30 })));
+  ok('고칠 점이 여럿이면 중요한 것부터 모두 적음', K.length > 2 && K.join() === W.ORDER.filter(k => K.includes(k)).join() && !K.includes('knee') && K.every(k => I(j, k).st === 'check') && t.cue === t.cues[0] && one.cues.length === 1, K);
+  ok('고칠 점마다 장면이 있음', S.length === K.length + 1 && S.map(q => q.x).join() === [1, ...K.map((k, i) => i + 1)].join() && S.every(q => Number.isInteger(q.i) && a.reps.some(r => r.i <= q.i && q.i <= r.j) && /^\d회째 /.test(q.cap)), S.map(q => [q.x, q.i, q.cap])); }
 
 /* 6. 영상 처리: 그려서 만든 장면으로 */
 const cv = await loadCV(fs.readFileSync(new URL('../src/cv.wasm', import.meta.url)));

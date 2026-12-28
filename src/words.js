@@ -4,7 +4,7 @@ import { SELF, ITEMS } from './analyze.js';
 
 export const STATE = { ok: '통과', check: '확인 필요', unsure: '불확실', na: '측정 불가', none: '기준 전', info: '참고' };
 const WHY = { cut: '영상이 잘려서 재지 못했어요', hidden: '몸이 가려져서 재지 못했어요', scale: '원판이 안 보여 길이를 못 재요' };
-export const ORDER = ['redip', 'depth', 'hips', 'torso', 'drift', 'lock', 'knee', 'down'];      // 고칠 점이 여럿이면 앞의 것 하나만
+export const ORDER = ['redip', 'depth', 'hips', 'torso', 'drift', 'lock', 'knee', 'down'];      // 고칠 점이 여럿이면 이 순서로 모두 적는다
 
 export function num(x, dp = 0) { const s = x.toFixed(dp); return Number(s) === 0 && s[0] === '-' ? s.slice(1) : s.replace('-', '−'); }
 /* '3~5cm'. 재지 못한 값은 뺀다 */
@@ -74,14 +74,14 @@ export function fix(it, n) {
   return [`${w}평소보다 빨리 내려갔어요.`, '내려갈 때 조금 천천히', `${w}${s} 만에 내려갔어요. ${usual}`, '속으로 하나, 둘을 세면서 내려가세요.'];
 }
 
-/* 결론 두 줄과 고칠 점 하나. first · second는 제목, cue는 고칠 점(없으면 null), look은 눈여겨볼 곳 */
+/* 결론 두 줄과 고칠 점. first · second는 제목, cues는 고칠 점 모두(중요한 것부터), cue는 그 첫째(없으면 null), look은 눈여겨볼 곳 */
 export function tell(R, j, base = null, other = false) {
   const I = Object.fromEntries(j.items.map(i => [i.k, i])), n = R.length, d = I.depth, seen = d.x.filter(fin).length, alln = n > 1 && seen === n ? `${n}번 모두 ` : '';
-  let first = { ok: `깊이는 ${alln}충분해요.`, unsure: !d.own || d.bad.some(b => Math.abs(d.x[b - 1] - d.goal) < d.err) ? '깊이가 기준에 걸쳐 있어요.' : '평소보다 얕게 앉은 반복이 한 번 있어요.', na: '깊이는 재지 못했어요.' }[d.st], second = null, cue = null, look = null, hot = false;      // hot = 둘째 줄이 지적하는 말인지
-  const k = ORDER.find(q => I[q].st === 'check');
+  let first = { ok: `깊이는 ${alln}충분해요.`, unsure: !d.own || d.bad.some(b => Math.abs(d.x[b - 1] - d.goal) < d.err) ? '깊이가 기준에 걸쳐 있어요.' : '평소보다 얕게 앉은 반복이 한 번 있어요.', na: '깊이는 재지 못했어요.' }[d.st], second = null, cue = null, cues = [], look = null, hot = false;      // hot = 둘째 줄이 지적하는 말인지
+  const flag = ORDER.filter(q => I[q] && I[q].st === 'check'), k = flag[0];
   if (k) {
-    const [s, title, why, how] = fix(I[k], n), more = ORDER.filter(q => q !== k && q !== 'knee' && I[q].st === 'check');      // 얕게 앉으면 무릎도 덜 굽혀지니 같은 말을 두 번 하지 않는다
-    cue = { k, title, why, how, bad: I[k].bad };
+    const s = fix(I[k], n)[0], more = flag.slice(1).filter(q => q !== 'knee');      // 얕게 앉으면 무릎도 덜 굽혀지니 같은 말을 두 번 하지 않는다
+    cues = [k, ...more].map(q => { const [, title, why, how] = fix(I[q], n); return { k: q, title, why, how, bad: I[q].bad }; }); cue = cues[0];
     if (d.st === 'check') { first = fix(d, n)[0]; second = k !== 'depth' ? s : more.length ? fix(I[more[0]], n)[0] : base ? '나머지는 크게 벗어나지 않았어요.' : null; hot = k !== 'depth' || more.length > 0; }
     else { second = s; hot = true; }
   } else if (base) {
@@ -95,7 +95,7 @@ export function tell(R, j, base = null, other = false) {
     if (!base) second = `${r.stickH.toFixed(0)}cm 올라온 곳에서 ${r.stickV < .05 ? '거의 멈췄어요' : '가장 느려졌어요'}.`;
   }
   if (second === null) second = !other ? '자세는 내 기준을 만든 뒤에 판정해요.' : R.some(r => fin(r.up)) ? `올라오는 데 ${span(R.map(r => r.up), 1, '초')} 걸렸어요.` : '';
-  return { first, second, hot, cue, look, blind: j.items.filter(i => i.st === 'na').length >= 5 };
+  return { first, second, hot, cue, cues, look, blind: j.items.filter(i => i.st === 'na').length >= 5 };
 }
 
 /* 속도에 관한 말. 줄 수 있는 값이 없으면 빈 목록 */

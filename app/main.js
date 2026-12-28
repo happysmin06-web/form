@@ -4,6 +4,7 @@
      plan/now     루틴 {n, note, at, week:{'1':['A','B']…}, days:{A:{n, why, place, items:[{m, p, n, lo, hi, kg, rest, tip}]}}}  요일 0=일. 후보가 여럿이면 돌아가며
                   p는 그 운동만 하는 곳이 다를 때(집에서 먼저 하고 헬스장으로). kg를 바꾸면 다음 목표가 그 무게로 바뀌고, 그대로 두면 앱이 스스로 올린다
      logs/날짜-시각  한 번의 운동 {d, at, end, place, day, items:[{m, p, n, pk 그때 루틴의 무게, s:[{kg, r, sec, left 남은 횟수, at, cam 1 찍음 2 보냄}]}], memo}
+     plan/chat    보낼 클로드 대화방 {n 이름}. 없으면 '클로드 채팅'
      feedback/이름  영상 분석 (fb.js 맨 위에 모양 설명)         me/app  쉬는 시간, 소리 같은 설정 */
 import { GymMap } from './map.js';
 import { Fig } from './figure.js';
@@ -11,7 +12,7 @@ import * as store from './store.js';
 import * as link from './link.js';
 import * as Fb from './fb.js';
 
-const V='2.1.0';
+const V='2.2.0';
 const $=(s,r=document)=>r.querySelector(s),E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const pad=n=>String(n).padStart(2,'0'),ymd=(d=new Date())=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const WD='일월화수목금토',num=x=>x!==''&&x!=null&&isFinite(x),nk=x=>+(+x).toFixed(2)+'',mmss=s=>Math.floor(s/60)+':'+pad(s%60),restT=s=>!s?'안 쉼':s<120?s+'초':Math.floor(s/60)+'분'+(s%60?' '+s%60+'초':'');
@@ -53,10 +54,14 @@ setInterval(()=>{if(document.hidden||!ready)return;const r=route(),w=!P0().lengt
 const fbOf=(l,m,n)=>Object.keys(D.feedback).find(k=>{const f=D.feedback[k];return f.m===m&&f.s&&f.s.l===l&&f.s.n===n});
 const shots=()=>{const o=[],old=Date.now()-14*864e5;for(const x of sessions())for(const i of x.items)(i.s||[]).forEach((q,n)=>{if(q.cam&&(q.at||0)>old&&!fbOf(x.id,i.m,n))o.push({l:x.id,x,m:i.m,n,q})});return o.sort((a,b)=>a.q.at-b.q.at)};
 const hm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())},md=d=>d.slice(5).replace('-','/').replace(/^0|(?<=\/)0/g,'');
+/* 글을 붙여 넣을 곳. 방을 헷갈리지 않게 이름을 보여 준다 */
+const room=()=>(D.plan.chat||{}).n||'클로드 채팅';
+/* 몇 번 더 할 수 있었는지. 하나도 안 적었으면 비운다 */
+const leftT=S=>S.some(q=>q.left!==undefined)?' (남은 횟수 '+S.map(q=>q.left===undefined?'?':q.left>=4?'4+':q.left).join(', ')+')':'';
 /* 클로드에게 보낼 글: 어느 세트의 영상인지 알 수 있게 이름을 함께 적는다 */
 function letter(S,X){const T=['근력앱에서 보내요. '+(S.length?'영상을 분석해서 앱에 바로 넣어 주세요.':'기록을 보고 고칠 것이 있으면 알려 주세요.'),'방법은 GitHub happysmin06-web/form 저장소의 CLAUDE.md에 있어요.'];
  if(S.length)T.push('','찍은 세트(영상을 이 순서로 붙였어요)',...S.map((s,k)=>{const m=D.moves[s.m]||{n:s.m,u:'kr'};return`${k+1}. ${m.n} ${s.n+1}세트 · ${setT(m,s.q)}${s.q.left===undefined?'':' · '+(s.q.left>=4?'4번 넘게':s.q.left+'번')+' 남음'} · ${md(s.x.d)} ${hm(s.q.at)} · ${s.l}/${s.m}/${s.n}`}));
- for(const x of X)T.push('',dateT(x.d)+' 기록 · '+x.id,...x.items.map(i=>{const m=D.moves[i.m]||{n:i.m,u:'kr'};return'- '+m.n+': '+setsT(m,i.s)}),...(x.memo?['메모: '+x.memo]:[]));return T.join('\n')}
+ for(const x of X)T.push('',dateT(x.d)+' 기록 · '+x.id,...x.items.map(i=>{const m=D.moves[i.m]||{n:i.m,u:'kr'};return'- '+m.n+': '+setsT(m,i.s)+leftT(i.s)}),...(x.memo?['메모: '+x.memo]:[]));return T.join('\n')}
 async function copy(t,ok){try{await navigator.clipboard.writeText(t);toast(ok);return true}catch(e){U.sheet={k:'text',t};sheet();return false}}
 
 /* ── 스쿼트는 앱 안에서 바로 분석(scan.js). 다른 화면을 봐도 계속된다 ── */
@@ -66,7 +71,7 @@ const recent=m=>sessions().filter(x=>Date.now()-lastAt(x)<432e5).flatMap(x=>x.it
 function scan(file,m,s){if(job&&job.state==='run')return toast('먼저 하던 분석이 끝나면 해 주세요');const h=(D.me.app||{}).h,C=s?[]:recent(m);job={m,s:s||(C[0]?{l:C[0].l,n:C[0].n}:null),file,ask:!s&&C.length>0,state:h&&!C.length?'run':'form',pct:0,say:'영상을 여는 중이에요',stop:{aborted:false}};go('scan');if(job.state==='run')work(job)}
 async function work(J){const put=(p,t)=>{J.pct=p;J.say=t;const a=$('#sc-p'),b=$('#sc-b'),c=$('#sc-t');if(a){a.textContent=Math.min(99,Math.floor(p*100));b.style.width=p*100+'%';c.textContent=t}},paint=(img,q)=>{const c=$('#sc-c');if(!c)return;if(c.width!==img.width/2){c.width=img.width/2;c.height=img.height/2}const g=c.getContext('2d');g.drawImage(img,0,0,c.width,c.height);if(q)Scan.bones(g,q,c.width,c.height)};let clip=null;wake(true);
  try{Scan??=await import('./scan.js');clip=await Scan.Clip.open(J.file);await clip.grab(Math.round(clip.N*.4)).then(()=>paint(clip.canvas));
-  const o=await Scan.scan(clip,{height:(D.me.app||{}).h,past:Object.entries(D.feedback).filter(([,f])=>f.m===J.m&&f.raw&&!(f.fix||[]).length).sort((a,b)=>a[1].at<b[1].at?1:-1).slice(0,6).map(([,f])=>f.raw),tell:put,paint,stop:J.stop});
+  const o=await Scan.scan(clip,{height:(D.me.app||{}).h,bare:J.m==='airsquat',past:Object.entries(D.feedback).filter(([,f])=>f.m===J.m&&f.raw&&!(f.fix||[]).length).sort((a,b)=>a[1].at<b[1].at?1:-1).slice(0,6).map(([,f])=>f.raw),tell:put,paint,stop:J.stop});
   if(!o){job=null;if(route()==='scan')go('fb');return}
   const x=J.s&&sessions().find(x=>x.id===J.s.l),q=J.s&&find({id:J.s.l,m:J.m,n:J.s.n}),t=new Date(),id=J.s?`${J.s.l}-${J.m}-${J.s.n}`:`${ymd(t).replace(/-/g,'')}-${pad(t.getHours())}${pad(t.getMinutes())}${pad(t.getSeconds())}-${J.m}`,N=o.doc.raw.reps.length;
   if(q&&q.r&&q.r!==N)o.doc.mind=`적은 횟수는 ${q.r}회인데 영상에서는 ${N}회를 찾았어요. 같은 세트의 영상인지 확인해 주세요.`;
@@ -172,7 +177,7 @@ function today(R,Y,dy,td){if(!R)return'<section class="day"><h2>오늘 루틴</h
  <ol class="plan">${Y.items.map((i,k)=>{const m=D.moves[i.m];if(!m)return'';const g=goal(i.m,dy),f=didToday(i),hd=many&&at(i)!==was?`<li class="stop">${B('place:'+at(i),I(at(i)==='home'?'home':'map')+pn(at(i)))}</li>`:'';was=at(i);return hd+`<li class="${f?'ok':''}"><button type="button" data-a="move:${E(i.m)}"><i>${f?I('ok'):k+1}</i><span><b>${E(m.n)}</b><small>${goalT(m,g)}${m.u==='kr'?', '+(g.kg==null?'무게 찾기':+g.kg?nk(g.kg)+'kg'+(m.each?'씩':''):'맨몸'):''}</small></span>${g.up?'<em>올리기</em>':''}${I('go')}</button></li>`}).join('')}</ol>${R.note?`<details class="note"><summary>${E(R.n)} 루틴의 규칙</summary><p>${E(R.note)}</p></details>`:''}${pick}</section>`}
 
 /* 처음 켰을 때: 클로드와 잇기 */
-const vLink=()=>`<div class="top"><div class="hd"><h1>근력앱</h1></div></div><div class="body"><h1>클로드와 이어 주세요</h1><p class="sub">한 번만 하면 돼요. 이으면 우리 헬스장 지도와 루틴이 들어오고, 영상 분석도 이 앱으로 바로 와요.</p><ol class="how join"><li>아래 단추로 연결 코드를 복사해요.</li><li>클로드 채팅에 붙여 넣어 보내요.</li><li>클로드가 넣었다고 하면 여기서 기다려요. 1~2분 안에 저절로 바뀌어요.</li></ol>${B('code','연결 코드 복사','btn',my?'':'disabled')}<p class="code">${my?E(my.code):'코드를 만드는 중이에요'}</p>${B('pull','지금 확인','ghost')}<p class="sub mid" id="seen">${seenT()}</p><p class="sub">연결 코드는 남이 봐도 괜찮아요. 넣어 주는 내용은 이 휴대폰에서만 열려요.</p></div>`;
+const vLink=()=>`<div class="top"><div class="hd"><h1>근력앱</h1></div></div><div class="body"><h1>클로드와 이어 주세요</h1><p class="sub">한 번만 하면 돼요. 이으면 우리 헬스장 지도와 루틴이 들어오고, 영상 분석도 이 앱으로 바로 와요.</p><ol class="how join"><li>아래 단추로 연결 코드를 복사해요.</li><li>근력앱을 이어서 만드는 클로드 채팅에 붙여 넣어 보내요.</li><li>클로드가 넣었다고 하면 여기서 기다려요. 1~2분 안에 저절로 바뀌어요.</li></ol>${B('code','연결 코드 복사','btn',my?'':'disabled')}<p class="code">${my?E(my.code):'코드를 만드는 중이에요'}</p>${B('pull','지금 확인','ghost')}<p class="sub mid" id="seen">${seenT()}</p><p class="sub">연결 코드는 남이 봐도 괜찮아요. 넣어 주는 내용은 이 휴대폰에서만 열려요.</p></div>`;
 /* 아직 안 본 분석 */
 const news=()=>{const F=Fb.list(D.feedback).filter(f=>f.new);if(!F.length)return'';const f=F[0];return`<section class="hop"><h2>새 분석이 왔어요</h2><p>${E(Fb.name(f,D.moves))}. ${E(f.t)}</p>${B('fb:'+f.id,F.length>1?'첫 번째부터 보기 (모두 '+F.length+'개)':'보기','btn')}</section>`};
 const fbs=m=>Fb.list(D.feedback).filter(f=>f.m===m);
@@ -210,12 +215,12 @@ function vNow(){const i=cur(),m=D.moves[i.m];if(!m)return`<div class="bar">${B('
 
 const head=(t,x='')=>`<div class="hx"><h1>${t}</h1>${x||B('tab:set',I('set'),'rb','aria-label="설정"')}</div>`;
 function vLog(){const S=sessions();let h='<div class="body">'+head('기록');if(!S.length)return h+`<div class="none"><p>아직 기록이 없어요.<br>세트를 적으면 날짜별로 여기에 쌓여요.</p></div></div>`;
- const wk=new Date();wk.setDate(wk.getDate()-6);const a=S.filter(x=>x.d>=ymd(wk)),bk=(D.me.app||{}).bk;h+=`<p class="sub">최근 7일 동안 ${new Set(a.map(x=>x.d)).size}일, ${a.reduce((t,x)=>t+setsN(x),0)}세트 했어요.</p>`+(S.length>4&&!(bk&&Date.now()-bk<30*864e5)?`<p class="tip">기록은 이 휴대폰에만 있어요. ${bk?'마지막 백업이 한 달을 넘었어요.':'한 번 백업해 두면 안전해요.'}${B('tab:set','백업하러 가기','lnk')}</p>`:'');
+ const wk=new Date();wk.setDate(wk.getDate()-6);const a=S.filter(x=>x.d>=ymd(wk)),bk=(D.me.app||{}).bk;h+=`<p class="sub">최근 7일 동안 ${new Set(a.map(x=>x.d)).size}일, ${a.reduce((t,x)=>t+setsN(x),0)}세트 했어요.</p>${S.length>1?B('send:all','최근 4주 기록 모두 복사','lnk out'):''}`+(S.length>4&&!(bk&&Date.now()-bk<30*864e5)?`<p class="tip">기록은 이 휴대폰에만 있어요. ${bk?'마지막 백업이 한 달을 넘었어요.':'한 번 백업해 두면 안전해요.'}${B('tab:set','백업하러 가기','lnk')}</p>`:'');
  return h+S.slice(0,U.more||30).map(x=>{const mn=Math.max(1,Math.round((lastAt(x)-Date.parse(x.at))/60000));return`<section class="ses"><h2>${dateT(x.d)}<small>${E([...new Set(x.items.map(i=>i.p||x.place))].map(p=>(D.places[p]||{}).n).filter(Boolean).join('과 '))}, ${mn}분, ${setsN(x)}세트</small></h2>${x.items.map(i=>{const m=D.moves[i.m]||{n:i.m,u:'kr'};return`<div class="li">${B('move:'+i.m,E(m.n),'nm')}<div>${i.s.map((q,n)=>{const f=fbOf(x.id,i.m,n);const c=B(`edit:${x.id}:${i.m}:${n}`,setT(m,q)+(q.cam&&!f?I('cam'):''),'chip'+(q.cam&&!f?' cam':''));return f?`<span class="pair">${c}${B('fb:'+f,I('an')+'분석','chip an'+(D.feedback[f].new?' new':''))}</span>`:c}).join('')}</div></div>`}).join('')}${Fb.list(D.feedback).filter(f=>f.d===x.d&&!(f.s&&find({id:f.s.l,m:f.m,n:f.s.n}))&&S.find(q=>q.d===x.d)===x).map(f=>`<div class="li"><div>${B('fb:'+f.id,I('an')+E(Fb.name(f,D.moves))+' 분석','chip an'+(f.new?' new':''))}</div></div>`).join('')}${x.memo?`<p class="memo">${E(x.memo)}</p>`:''}${B('send:'+x.id,'클로드에게 보낼 글 복사','lnk out')}</section>`}).join('')+(S.length>(U.more||30)?B('older','더 보기','ghost'):'')+'</div>'}
 
 /* ── 분석 ── */
 function vFb(){const F=Fb.list(D.feedback),W=shots(),N=W.filter(s=>s.q.cam===1),li=s=>{const m=D.moves[s.m]||{n:s.m,u:'kr'};return`<li><button type="button" data-a="edit:${s.l}:${s.m}:${s.n}"><b>${E(m.n)} ${s.n+1}세트</b><small>${setT(m,s.q)}, ${s.x.d===ymd()?'오늘':dateT(s.x.d)} ${hm(s.q.at)}</small></button>${SQ.includes(s.m)?B(`scan:${s.m}:${s.l}:${s.n}`,'앱에서 바로 분석','chip an'):''}</li>`};let h='<div class="body">'+head('분석')+(job?`<section class="hop"><h2>${job.state==='run'?'스쿼트를 분석하고 있어요':job.state==='fail'?'분석을 끝내지 못했어요':'분석할 영상이 있어요'}</h2>${B('tab:scan','보기','btn')}</section>`:'');
- if(N.length)h+=`<section class="send"><h2>보낼 영상 ${N.length}개</h2><ol>${N.map(li).join('')}</ol>${B('send:new','보낼 글 복사','btn')}<p class="sub">클로드 채팅에 붙이고, 영상을 위 순서대로 함께 보내요.</p></section>`;
+ if(N.length)h+=`<section class="send"><h2>보낼 영상 ${N.length}개</h2><ol>${N.map(li).join('')}</ol>${B('send:new','보낼 글 복사','btn')}<p class="sub">${E(room())}에 붙이고, 영상을 위 순서대로 함께 보내요.</p></section>`;
  const Z=W.filter(s=>s.q.cam===2);if(Z.length)h+=`<section class="send wait"><h2>기다리는 분석 ${Z.length}개</h2><ol>${Z.map(li).join('')}</ol><div class="two">${B('pull','지금 확인','ghost')}${B('send:old','글 다시 복사','ghost')}</div><p class="sub mid" id="seen">${seenT()}</p></section>`;
  if(!F.length)return h+(W.length||job?'':`<div class="none"><p>세트를 적을 때 카메라를 눌러 두면<br>여기에서 보낼 글이 만들어져요.<br><br>클로드가 분석을 마치면<br>이 앱에 바로 떠요.</p></div>`)+'</div>';
  let was='';return h+F.slice(0,U.moreF||40).map(f=>{const d=f.d!==was?`${was?'</div>':''}<h2 class="dh">${f.d===ymd()?'오늘':dateT(f.d)}</h2><div class="pick">`:'';was=f.d;return d+Fb.row(f,D.moves)}).join('')+'</div>'+(F.length>(U.moreF||40)?B('olderF','더 보기','ghost'):'')+'</div>'}
@@ -261,8 +266,8 @@ const A={
  edel:()=>{const s=U.sheet,b=JSON.stringify(L&&L.id===s.id?L:D.logs[s.id]);change(s,S=>S.splice(s.n,1));U.sheet=null;render();toast('세트를 지웠어요',()=>{const x=JSON.parse(b);if(L&&L.id===s.id){L=x;put()}else save('logs/'+s.id,x);render()})},
  undo:()=>{const f=U.undo;$('#toast').hidden=true;f&&f()},older:()=>{U.more=(U.more||30)+30;render()},olderF:()=>{U.moreF=(U.moreF||40)+40;render()},
  shot:(id,m,n)=>{const s={id,m,n:+n},q=find(s);if(!q)return;const on=!q.cam;change(s,S=>{if(on)S[s.n].cam=1;else delete S[s.n].cam},1);if(U.sheet)U.sheet=null;render();toast(on?'촬영한 세트로 표시했어요':'촬영 표시를 뺐어요')},
- code:()=>my&&copy('근력앱 연결 코드예요. GitHub happysmin06-web/form 저장소의 CLAUDE.md대로 이어 주세요.\n'+my.code,'복사했어요. 클로드 채팅에 붙여 넣어 주세요'),pull:()=>{const w=$('#seen');if(w)w.textContent='확인하는 중이에요';sync(1)},
- send:async w=>{const N=w==='new'||w==='old'?shots().filter(s=>s.q.cam===(w==='new'?1:2)):shots().filter(s=>s.l===w),X=w==='new'||w==='old'?[...new Set(N.map(s=>s.l))].map(l=>sessions().find(x=>x.id===l)):[sessions().find(x=>x.id===w)];if(!X.length||!X[0])return;const ok=await copy(letter(N,X),N.length?'복사했어요. 클로드 채팅에 붙이고 영상을 함께 보내요':'복사했어요. 클로드 채팅에 붙여 넣어 주세요');if(w==='new'){for(const s of N)change({id:s.l,m:s.m,n:s.n},S=>{S[s.n].cam=2},1);if(ok)render()}},
+ code:()=>my&&copy('근력앱 연결 코드예요. GitHub happysmin06-web/form 저장소의 CLAUDE.md대로 이어 주세요.\n'+my.code,'복사했어요. '+room()+'에 붙여 넣어 주세요'),pull:()=>{const w=$('#seen');if(w)w.textContent='확인하는 중이에요';sync(1)},
+ send:async w=>{const N=w==='new'||w==='old'?shots().filter(s=>s.q.cam===(w==='new'?1:2)):shots().filter(s=>s.l===w),X=w==='new'||w==='old'?[...new Set(N.map(s=>s.l))].map(l=>sessions().find(x=>x.id===l)):w==='all'?sessions().filter(x=>Date.now()-Date.parse(x.at)<28*864e5).reverse():[sessions().find(x=>x.id===w)];if(!X.length||!X[0])return;const ok=await copy(letter(N,X),'복사했어요. '+room()+(N.length?'에 붙이고 영상을 함께 보내요':'에 붙여 넣어 주세요'));if(w==='new'){for(const s of N)change({id:s.l,m:s.m,n:s.n},S=>{S[s.n].cam=2},1);if(ok)render()}},
  fb:id=>{U.fromF=location.hash.slice(1);if(D.feedback[id]&&D.feedback[id].new){const{new:_,...f}=D.feedback[id];save('feedback/'+id,f)}go('f-'+id)},pic:i=>{const g=document.querySelectorAll('.shots img')[+i];if(g&&g.src){U.sheet={k:'pic',src:g.src,c:g.alt};sheet()}},fback:()=>go(U.fromF&&!U.fromF.startsWith('f-')?U.fromF:'fb'),fdel:id=>{U.sheet={k:'del',id};sheet()},fdel2:id=>{const f=D.feedback[id];store.drop([...(f.pics||[]).map(p=>p.f),id+'/film']).catch(()=>{});save('feedback/'+id,null);U.sheet=null;A.fback();toast('지웠어요')},
  bk:async()=>{try{const f=U.file||new File([await store.pack()],'근력앱 백업 '+ymd()+'.json',{type:'application/json'});U.file=null;if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){if(e.name!=='NotAllowedError')throw e;U.file=f;U.sheet={k:'bk'};return sheet()}}else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)}U.sheet=null;cfg({bk:Date.now()});render()}catch(e){if(e.name!=='AbortError')toast('백업을 만들지 못했어요')}},ld:()=>{const i=$('#load');i.value='';i.click()},
  scan:(m,l,n)=>{U.pick={k:'scan',m,s:l?{l,n:+n}:null};U.sheet=null;const i=$('#film');i.value='';i.click();sheet()},sset:(l,n)=>{job.s=l?{l,n:+n}:null;U.scs=null;const h=$('#sc-h').value;render();$('#sc-h').value=h},srun:()=>{const h=+$('#sc-h').value;if(!(h>=120&&h<=220)){toast('키를 확인해 주세요');return}cfg({h});job.state='run';render(1);work(job)},sdrop:()=>{job=null;go('fb')},sstop:()=>{job.stop.aborted=true;job.say='멈추는 중이에요';const t=$('#sc-t');if(t)t.textContent=job.say},
