@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; connect-src 'self' https://cdn.jsdelivr.net blob: data:; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>근력앱</title>
-<meta name="description" content="지도에서 기구를 눌러 방법과 촬영 자리를 보고, 세트를 적고, 영상 분석을 보는 개인용 근력운동 앱이에요.">
+<meta name="description" content="지도에서 기구를 눌러 방법과 촬영 자리를 보고, 세트를 적고, 쉬는 시간을 재는 개인용 근력운동 앱이에요.">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#7b1e2c">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -47,9 +47,8 @@
 <button id="mini" type="button" data-a="open" hidden></button>
 <nav id="tabs" aria-label="화면" hidden></nav>
 <div id="sheet" hidden></div>
-<div id="toast" role="status" hidden></div>
+<div id="toast" role="status"></div>
 <input id="load" type="file" accept=".json,application/json" aria-hidden="true" tabindex="-1">
-<input id="film" type="file" accept="video/*" aria-hidden="true" tabindex="-1">
 <noscript>이 앱은 스크립트를 켜야 쓸 수 있어요.</noscript>
 <script type="module" src="app/main.js"></script>
 </body>
