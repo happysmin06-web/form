@@ -15,7 +15,7 @@ import * as store from './store.js';
 import * as link from './link.js';
 import { $, E, I, B, led, setLed, drain, flip, panel, note } from './ui.js';
 
-const V='3.1.0';
+const V='3.1.1';
 const pad=n=>String(n).padStart(2,'0'),ymd=(d=new Date())=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const WD='일월화수목금토',num=x=>x!==''&&x!=null&&isFinite(x),nk=x=>+(+x).toFixed(2)+'',mmss=s=>Math.floor(s/60)+':'+pad(s%60),restT=s=>!s?'안 쉼':s<120?s+'초':Math.floor(s/60)+'분'+(s%60?' '+s%60+'초':'');
 const has=w=>{const c=String(w).charCodeAt(String(w).length-1);return c>=0xac00&&c<=0xd7a3&&(c-0xac00)%28>0},ya=w=>w+(has(w)?'이에요':'예요');
