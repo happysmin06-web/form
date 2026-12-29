@@ -6,7 +6,12 @@
    앞모습(v:'f')은 손발 x를 가운데에서 떨어진 거리로 적고 좌우를 뒤집어 그린다.
    arc  손발이 똑바로 가지 않고 어깨나 골반을 중심으로 도는 동작: 'g' 팔(컬, 레터럴 레이즈), 'f' 다리(레그 익스텐션)
    tm   [가는 시간, 멈춤, 오는 시간, 멈춤] 초 · hot 빨갛게 칠할 곳(to 몸통, ua 위팔, th 허벅지) · off·offl 반대쪽 팔·다리가 비켜난 정도
-   소품 p: pad 등받이·깔판, post 기둥, box 상자, stack 추, cable 줄, ring 원판, db 덤벨, db1 세워 든 덤벨, bar 가로 바, roll 발목 롤러, sled 발판 */
+   소품 p: pad 등받이·깔판, post 기둥, box 상자, stack 추, cable 줄, ring 원판, db 덤벨, db1 세워 든 덤벨, bar 가로 바, roll 발목 롤러, sled 발판
+   top  위에서 내려다본 그림이라 바닥을 그리지 않는다 · kn2·f2 앞모습에서 왼쪽 다리만 다를 때
+
+   멈춘 자세 그림(strip)은 운동의 st에 적는다: [{v 자세(0 처음 ~ 1 끝), w 1이면 fig2(다른 쪽에서 본 모습), n 이름, m 번호 [[방법의 번호, 곳, 가로, 세로]…], x 글 [[글, 곳, 가로, 세로]…],
+      l 맞춰 볼 선 [['h', 곳, 길이] 바닥과 나란히 | ['v', 곳, 높이] 바닥에서 위로 | ['l', 곳, 곳, 더 길게]], box 보여 줄 데만 [x0, x1, y0, y1]}]
+   곳: hd 머리 sh 어깨 ua 위팔 el 팔꿈치 hn 손 ch 가슴 be 배 bk 등 lb 허리 hp 골반 bt 엉덩이 th 허벅지 kn 무릎 sn 정강이 ft 발목 mf 발 가운데 to 발끝 hd0 턱(앞모습). 뒤에 2를 붙이면 반대쪽(앞모습에서는 왼쪽) */
 export const Fig = (() => {
   const L = { sh: 23, th: 24, to: 29, ua: 16, fa: 15 }, DEG = Math.PI / 180;
   const n = x => String(Math.round(x * 100) / 100 || 0);      // 0.01은 화면의 0.1픽셀쯤. 더 거칠게 자르면 천천히 움직일 때 떨린다
@@ -22,7 +27,7 @@ export const Fig = (() => {
     return { j: [a[0] + ux * x - uy * h * s, a[1] + uy * x + ux * h * s], c: [a[0] + ux * m, a[1] + uy * m] };
   }
   function pose(F, v) {
-    const A = F.a, B = { ...A, ...F.b }, o = {}; for (const k of ['h', 'g', 'f', 'g2', 'f2', 'el', 'kn', 'hold']) o[k] = mix2(A[k], B[k], v);
+    const A = F.a, B = { ...A, ...F.b }, o = {}; for (const k of ['h', 'g', 'f', 'g2', 'f2', 'el', 'kn', 'kn2', 'hold']) o[k] = mix2(A[k], B[k], v);
     o.t = mix(A.t || 0, B.t || 0, v); o.toe = mix(A.toe || 0, B.toe || 0, v); o.toe2 = mix(A.toe2 ?? A.toe ?? 0, B.toe2 ?? B.toe ?? 0, v); return o;
   }
   /* 둥글게 도는 팔다리: 처음과 끝에서 두 마디의 방향을 구해 두고 그 사이를 돈다 */
@@ -49,7 +54,7 @@ export const Fig = (() => {
     const c = o.h[0], sy = o.h[1] + L.to, E = F.e || -1, root = o => [o.h[0] + 9, o.h[1] + L.to];
     const at = q => [c + q[0], q[1]], aim = { ...F, a: { ...F.a, g: at(F.a.g) }, b: { ...F.b, g: at((F.b || {}).g || F.a.g) } };
     const arm = o.el ? { j: at(o.el), c: at(o.g) } : arc(F, 'g') ? swing(once(F, 'aim', () => aim), 'g', root, L.ua, L.fa, E, v) : ik(root(o), at(o.g), L.ua, L.fa, E), leg = o.kn ? { j: at(o.kn), c: at(o.f) } : ik([c + 5, o.h[1]], at(o.f), L.th, L.sh, -1);
-    const one = s => { const m = q => [c + s * (q[0] - c), q[1]]; return { s, S: [c + s * 9, sy], H: [c + s * 5, o.h[1]], e: m(arm.j), g: m(arm.c), k: m(leg.j), f: m(leg.c) }; }, two = [one(-1), one(1)];
+    const one = s => { const m = q => [c + s * (q[0] - c), q[1]], odd = s < 0 && o.kn2; return { s, S: [c + s * 9, sy], H: [c + s * 5, o.h[1]], e: m(arm.j), g: m(arm.c), k: odd ? m(at(o.kn2)) : m(leg.j), f: odd ? m(at(o.f2)) : m(leg.c) }; }, two = [one(-1), one(1)];
     return { c, sy, hy: o.h[1], hd: [c, sy + 12.5], two, arm: [arm], leg: [leg], G: two.map(q => q.g), A: two.map(q => q.f) };
   }
   const joints = (F, v) => (F.v === 'f' ? front : side)(F, pose(F, v), v);
@@ -78,7 +83,7 @@ export const Fig = (() => {
       else if (k === 'cable') back.push(line('cb', x, y, ...(f ? [(G[0][0] + g[0]) / 2, G[0][1]] : g)), ball('st0', x, y, 2.6));
       else if (k === 'ring') hand.push(ball('pl', g[0], g[1], x || 12.5), ball('st0', g[0], g[1], 2.6));
       else if (k === 'db') for (const q of f ? G : [g]) hand.push(...(f ? [rect('st0', q[0], q[1], 13, 2, 1), rect('pd', q[0] - 5.5, q[1], 4, 7.4, 1.2), rect('pd', q[0] + 5.5, q[1], 4, 7.4, 1.2)] : [ball('pd', q[0], q[1], 4.4), ball('st0', q[0], q[1], 1.4)]));
-      else if (k === 'db1') hand.push(rect('st0', g[0] + 1.5, g[1] - 1, 3, 10, 1), rect('pd', g[0] + 1.5, g[1] + 4, 8.5, 5, 1.4), rect('pd', g[0] + 1.5, g[1] - 7, 8.5, 5, 1.4));
+      else if (k === 'db1') { const c = f ? (G[0][0] + g[0]) / 2 : g[0] + 1.5; hand.push(rect('st0', c, g[1] - 1, 3, 10, 1), rect('pd', c, g[1] + 4, 8.5, 5, 1.4), rect('pd', c, g[1] - 7, 8.5, 5, 1.4)); }
       else if (k === 'bar') { const c = (G[0][0] + g[0]) / 2; hand.push(line('br', c - x, g[1], c + x, g[1], 2)); if (y) hand.push(rect('pl2', c - x + 4, g[1], 4, y, 1), rect('pl2', c + x - 4, g[1], 4, y, 1)); }
       else if (k === 'sled') { const q = J.A[1], a = (F.a.toe || 0) * DEG, d = [Math.cos(a), Math.sin(a)], w = [d[1], -d[0]]; hand.push(line('st', q[0] + w[0] * 5 - d[0] * 8, q[1] + w[1] * 5 - d[1] * 8, q[0] + w[0] * 5 + d[0] * 17, q[1] + w[1] * 5 + d[1] * 17, 4)); }
       else if (k === 'roll') for (const a of f ? J.A : [J.A[1]]) hand.push(ball('pd', a[0] + (x ?? 4.6), a[1] + (y ?? 2.5), 3.6));
@@ -114,6 +119,47 @@ export const Fig = (() => {
   }
   function svg(F, v, ratio) { const b = box(F, ratio); return `<svg class="fig" viewBox="${b.map(n).join(' ')}" aria-hidden="true"><rect x="${n(b[0] - 2)}" y="0" width="${n(b[2] + 4)}" height="20" class="fl"/><g class="mv">${inner(F, v)}</g></svg>`; }
 
+  /* ── 멈춘 자세에 번호 짚기 ── 여러 자세를 같은 크기로 나란히 놓고, 방법의 번호를 몸에 짚는다 */
+  const half = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  function spots(F, v) {
+    const o = pose(F, v), J = joints(F, v), S = {};
+    if (F.v === 'f') { J.two.forEach((q, i) => { const e = i ? '' : '2'; Object.assign(S, { ['sh' + e]: q.S, ['el' + e]: q.e, ['hn' + e]: q.g, ['hp' + e]: q.H, ['kn' + e]: q.k, ['ft' + e]: q.f, ['to' + e]: [q.f[0] + q.s * 2, q.f[1] - 3], ['th' + e]: half(q.H, q.k), ['sn' + e]: half(q.k, q.f), ['ua' + e]: half(q.S, q.e) }); }); return { ...S, hd: J.hd, hd0: [J.c, J.hd[1] - 6.8], ch: [J.c, J.sy - 5], be: [J.c, J.hy + 8] }; }
+    const a = o.t * DEG, u = [Math.sin(a), Math.cos(a)], w = [Math.cos(a), -Math.sin(a)], on = (p, up, fw) => [p[0] + u[0] * up + w[0] * fw, p[1] + u[1] * up + w[1] * fw];
+    [0, 1].forEach(i => { const e = i ? '2' : '', A = J.arm[i], G = J.leg[i], t = J.toe[i] * DEG; Object.assign(S, { ['el' + e]: A.j, ['hn' + e]: A.c, ['ua' + e]: half(J.S, A.j), ['kn' + e]: G.j, ['ft' + e]: G.c, ['th' + e]: half(J.H, G.j), ['sn' + e]: half(G.j, G.c), ['to' + e]: [G.c[0] + 8 * Math.cos(t), G.c[1] - 2 + 8 * Math.sin(t)], ['mf' + e]: [G.c[0] + 4 * Math.cos(t), G.c[1] - 2 + 4 * Math.sin(t)] }); });
+    return { ...S, hd: J.hd, sh: J.S, hp: J.H, ch: on(J.S, -6, 6), be: on(J.H, 9, 6), bk: on(half(J.S, J.H), 3, -6), lb: on(J.H, 7, -6), bt: on(J.H, -1, -6.5) };
+  }
+  function strip(M, W = 338) {
+    const T = (M.st || [{ v: 0, n: '처음' }, { v: 1, n: '끝' }]).map(q => ({ ...q, F: q.w && M.fig2 || M.fig })), GAP = 6, CAP = 25, R = 10.5;
+    /* 그 자세와 소품, 번호가 다 들어가는 네모. r은 번호의 반지름을 그림의 단위로 바꾼 것 */
+    const size = (q, r) => {
+      if (q.box) return q.box; const F = q.F, J = joints(F, q.v), S = spots(F, q.v), P = F.p || [], ring = P.find(z => z[0] === 'ring'), db = P.some(z => z[0] === 'db') ? F.v === 'f' ? 8 : 5 : 4; let x0 = 1e9, x1 = -1e9, y0 = F.top ? 1e9 : 0, y1 = -1e9; const add = (x, y, k = 5) => { x0 = Math.min(x0, x - k); x1 = Math.max(x1, x + k); y1 = Math.max(y1, y + k); y0 = Math.min(y0, y - k); };
+      add(...J.hd, 7); for (const k in S) if (!/^(ch|be|bk|lb|th|sn|ua|mf|hd0)/.test(k)) add(...S[k], k.startsWith('hn') ? ring ? (ring[1] || 12.5) + 1 : db : /^(sh|hp)/.test(k) ? 7 : 4);
+      for (const [, k, dx = 0, dy = 0] of q.m || []) add(S[k][0] + dx, S[k][1] + dy, r);
+      for (const z of P) if (z[0] === 'pad' || z[0] === 'box' || z[0] === 'stack') { if (!z[5]) { add(z[1] - z[3] / 2, z[2] + z[4] / 2, 1); add(z[1] + z[3] / 2, z[2], 1); } } else if (z[0] === 'post') { add(z[1], z[2], 2); add(z[3], z[4], 2); } else if (z[0] === 'cable') add(z[1], z[2], 3); else if (z[0] === 'bar') { add(S.hn[0] + 5, S.hn[1], 3); add(S.hn2[0] - 5, S.hn[1], 3); }
+      return [x0 - 1.5, x1 + 1.5, F.top ? y0 : Math.max(0, y0), y1 + 1];
+    };
+    /* 한 줄로 놓을지 두 줄로 놓을지: 자세가 더 크게 보이는 쪽으로 */
+    let A = null; for (const row of [[T.length], [T.length - 1, 1], [1, T.length - 1]]) {
+      if (row.some(n => n < 1)) continue; let k = 2, B, wide, high; const cut = f => { let i = 0; return row.map(n => f(B.slice(i, i += n))); };
+      for (let i = 0; i < 5; i++) { B = T.map(q => size(q, (R + 1) / k)); wide = cut(L => L.reduce((a, b) => a + b[1] - b[0], 0)); high = cut(L => Math.max(...L.map(b => b[3] - b[2]))); k = Math.min(2.7, ...wide.map((w, i) => (W - GAP * (row[i] - 1)) / w), ((row.length > 1 ? 300 : 222) - CAP * row.length) / high.reduce((a, b) => a + b)); }
+      if (!A || k > A.k * 1.12) A = { k, B, wide, high, row };
+    }
+    const { k, B, wide, high, row } = A; let top = 0, i = 0, s = '';
+    row.forEach((many, z) => {
+      const H = high[z] * k, more = (W - GAP * (many - 1) - wide[z] * k) / many; let left = 0;
+      for (let j = 0; j < many; j++, i++) {
+        const q = T[i], b = B[i], w = (b[1] - b[0]) * k + more, S = spots(q.F, q.v), ox = left + more / 2 - b[0] * k, oy = top + H + (q.F.top || q.box ? (b[2] - (high[z] - (b[3] - b[2])) / 2) * k : 0), X = x => n(ox + x * k), Y = y => n(oy - y * k), id = 'pn' + i;
+        s += `<clipPath id="${id}"><rect x="${n(left)}" y="${n(top)}" width="${n(w)}" height="${n(H + CAP)}" rx="10"/></clipPath><g clip-path="url(#${id})"><rect x="${n(left)}" y="${n(top)}" width="${n(w)}" height="${n(H + CAP)}" class="pn"/>${q.F.top ? '' : `<rect x="${n(left)}" y="${Y(0)}" width="${n(w)}" height="${n(top + H + 4 - oy)}" class="fl"/>`}<g class="mv" transform="translate(${n(ox)} ${n(oy)}) scale(${n(k)})">${inner(q.F, q.v)}</g>`;
+        for (const [t, a, c, e = 0] of q.l || []) { const P = S[a], Q = S[c], d = Q && dist(P, Q) || 1, ux = Q ? (Q[0] - P[0]) / d * e : 0, uy = Q ? (Q[1] - P[1]) / d * e : 0; const D = t === 'h' ? `M${X(P[0] - c)} ${Y(P[1])}H${X(P[0] + c)}` : t === 'v' ? `M${X(P[0])} ${Y(0)}V${Y(c)}` : `M${X(P[0] - ux)} ${Y(P[1] - uy)}L${X(Q[0] + ux)} ${Y(Q[1] + uy)}`; s += `<path class="g0" d="${D}"/><path class="gl" d="${D}"/>`; }
+        for (const [t, a, dx = 0, dy = 0] of q.m || []) { const P = S[a], x = X(P[0] + dx), y = Y(P[1] + dy); if (Math.hypot(dx, dy) * k > R + 3) s += `<path d="M${X(P[0])} ${Y(P[1])}L${x} ${y}" class="ld"/><circle cx="${X(P[0])}" cy="${Y(P[1])}" r="2.8" class="la"/>`; s += `<g class="nb" transform="translate(${x} ${y})"><path d="M${Array.from({ length: 12 }, (_, z) => n(R * Math.sin(z * Math.PI / 6)) + ' ' + n(-R * Math.cos(z * Math.PI / 6))).join('L')}Z"/><text y="4.6">${t}</text></g>`; }
+        for (const [t, a, dx = 0, dy = 0] of q.x || []) s += `<text x="${X(S[a][0] + dx)}" y="${Y(S[a][1] + dy)}" class="an">${t}</text>`;
+        s += `<rect x="${n(left)}" y="${n(top + H + 4)}" width="${n(w)}" height="${CAP}" class="pn"/><text x="${n(left + w / 2)}" y="${n(top + H + 19)}" class="cp">${q.n}</text></g>`; left += w + GAP;
+      }
+      top += H + CAP + GAP;
+    });
+    return `<svg class="strip" viewBox="0 0 ${n(W)} ${n(top - GAP)}" aria-hidden="true">${s}</svg>`;
+  }
+
   /* ── 빠르기 ──
      팔다리가 거의 펴졌을 때는 손이나 골반이 조금만 움직여도 팔꿈치와 무릎이 확 꺾인다.
      그래서 자리 대신 가장 많이 굽는 관절의 각도가 고르게 변하도록 맞춘다. e(0~1)를 넣으면 자세 v를 준다 */
@@ -146,5 +192,5 @@ export const Fig = (() => {
     if ('IntersectionObserver' in window) { let on = true; eye = new IntersectionObserver(([e]) => { if (e.isIntersecting === on) return; on = e.isIntersecting; cancelAnimationFrame(raf); if (on) raf = requestAnimationFrame(step); }); eye.observe(el); }      // 밀어 올려서 안 보이면 쉰다
   }
   function stop() { cancelAnimationFrame(raf); if (eye) { eye.disconnect(); eye = null; } }
-  return { svg, play, stop, box, parts, when };
+  return { svg, strip, play, stop, box, parts, when };
 })();
